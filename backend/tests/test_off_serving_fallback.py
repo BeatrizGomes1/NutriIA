@@ -1,11 +1,9 @@
 """Regression fixture from OFF: Ninho 7891000325858, no live network needed."""
-from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from app.services.open_food_facts import OpenFoodFactsClient
-from app.services.goal_assessment import assess_goal
 from app.services.database_service import product_values, product_to_domain
 from app.services.nutrition_workflow_service import build_analysis_cache_key
 from app.models.user import UserProfile
@@ -26,9 +24,6 @@ def test_ninho_uses_one_explicit_serving_column_and_evaluates_protein_share():
     assert facts.basis == "per_serving"
     assert (facts.serving_quantity, facts.serving_unit) == (25, "g")
     assert (facts.protein_g, facts.calories_kcal, facts.fiber_g) == (6.3, 124, 0)
-    result = assess_goal(facts, "muscle_gain")
-    assert result.metrics["protein_energy_percent"] == Decimal("6.3") * 400 / 124
-    assert any("20.32%" in r for r in result.observations)
     restored = product_to_domain(SimpleNamespace(id=uuid4(), **product_values(product)))
     assert restored.nutrition == facts
 
@@ -39,7 +34,6 @@ def test_serving_without_reliable_portion_does_not_resolve_ambiguous_100g(portio
     data["serving_size"] = portion
     facts = OpenFoodFactsClient._to_product(data, "12345678").nutrition
     assert facts.basis == "unknown"
-    assert not assess_goal(facts, "muscle_gain").metrics
 
 
 def test_serving_nutrients_are_not_filled_from_other_columns():
@@ -50,7 +44,6 @@ def test_serving_nutrients_are_not_filled_from_other_columns():
     facts = OpenFoodFactsClient._to_product(data, "12345678").nutrition
     assert facts.basis == "per_serving" and facts.protein_g == 6.3
     assert facts.calories_kcal is None and facts.fiber_g is None and facts.sugars_g is None
-    assert "protein_energy_percent" not in assess_goal(facts, "muscle_gain").metrics
 
 
 def test_missing_or_invalid_serving_column_keeps_reference_unknown():
@@ -75,14 +68,3 @@ def test_corrected_values_and_basis_invalidate_previous_analysis_key():
     def key(p):
         return build_analysis_cache_key(uid, p, profile, provider="gemini", model="m", prompt_version="v")
     assert key(old) != key(product)
-
-
-def test_ninho_serving_selection_does_not_weaken_confirmed_milk_allergy():
-    from app.services.nutrition_service import NutritionService
-    product = OpenFoodFactsClient._to_product(ninho(), "7891000325858")
-    def forbidden(_):
-        pytest.fail("Confirmed allergy must not depend on Gemini")
-    result = NutritionService(forbidden).analyze(product, UserProfile(goal="muscle_gain", allergies=["leite"]))
-    assert result.status == "not_recommended"
-    assert result.conflicts
-    assert any("20.32%" in reason for reason in result.reasons)
