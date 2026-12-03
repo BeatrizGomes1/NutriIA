@@ -6,6 +6,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, literal, select
@@ -32,7 +33,6 @@ from app.services.database_service import (
     product_values,
     profile_to_domain,
 )
-from app.services import food_safety, nutrition_observations
 from app.services.nutrition_service import NutritionService
 from app.services.analysis_lock import analysis_lock
 from app.services.open_food_facts import OpenFoodFactsClient, ProductNotFoundError
@@ -57,13 +57,12 @@ def build_analysis_cache_key(
     provider: str,
     model: str,
     prompt_version: str,
+    agent_topology: dict[str, Any] | None = None,
 ) -> str:
     payload = {
-        "analysis_flow_version": "deterministic-first-v1",
-        "optional_enrichment": get_settings().gemini_enrichment_enabled,
+        "analysis_flow_version": get_settings().analysis_flow_version,
         "nutrition_schema_version": 2,
-        "personalization_version": nutrition_observations.PERSONALIZATION_VERSION,
-        "food_safety_rules_version": food_safety.RULES_VERSION,
+        "agent_topology": agent_topology or {},
         "user_id": str(user_id),
         "product": {
             "ean": product.ean,
@@ -312,9 +311,9 @@ class NutritionWorkflowService:
 
         settings = get_settings()
         provider_name = getattr(
-            self.nutrition_service.provider,
-            "name",
-            self.nutrition_service.provider.__class__.__name__,
+            self.nutrition_service,
+            "provider_name",
+            settings.nutrition_provider,
         )
         cache_key = build_analysis_cache_key(
             uid,
@@ -323,12 +322,13 @@ class NutritionWorkflowService:
             provider=provider_name,
             model=settings.gemini_model,
             prompt_version=settings.analysis_prompt_version,
+            agent_topology=self.nutrition_service.get_agent_topology(),
         )
         with analysis_lock(cache_key):
             cached = self._find_cached(cache_key)
             if cached is not None:
                 self._bind_capture(capture_id, cached.id, "cache")
-                return analysis_to_domain(cached, "deterministic_nutrition")
+                return analysis_to_domain(cached, provider_name)
 
             result = self.nutrition_service.analyze(product, profile)
             try:
@@ -344,14 +344,14 @@ class NutritionWorkflowService:
                     session.flush()
                     session.refresh(row)
                     self._bind_capture(capture_id, row.id, "generated", session=session)
-                    return analysis_to_domain(row, "deterministic_nutrition")
+                    return analysis_to_domain(row, result.provider or provider_name)
             except IntegrityError:
                 # Outro processo pode ter gravado primeiro a chave única do cache.
                 cached = self._find_cached(cache_key)
                 if cached is None:
                     raise
                 self._bind_capture(capture_id, cached.id, "cache")
-                return analysis_to_domain(cached, "deterministic_nutrition")
+                return analysis_to_domain(cached, provider_name)
 
     def _bind_capture(self, capture_id, analysis_id, origin, *, session=None):
         if capture_id is None:

@@ -1,23 +1,20 @@
+from typing import Any
+
+from app.agents.orchestrator import OrchestratorAgent, build_default_orchestrator
+from app.config.settings import get_settings
 from app.models.nutrition import (
     AnalysisContext,
     AnalysisResult,
     Product,
-    AnalysisStatus,
 )
 from app.models.user import UserProfile
-
-from app.config.settings import get_settings
 
 from .analysis_provider import (
     AnalysisProvider,
     GeminiAnalysisProvider,
     MockAnalysisProvider,
+    parse_provider_result,
 )
-from .food_safety import deterministic_result, NO_GUARANTEE
-from .nutrition_observations import append_nutrition
-from .nutrition_observations import verified_explanations
-from .goal_assessment import assess_goal
-from .optional_enrichment import enrich
 
 
 def build_analysis_provider(provider_name: str | None = None) -> AnalysisProvider:
@@ -30,10 +27,23 @@ def build_analysis_provider(provider_name: str | None = None) -> AnalysisProvide
 
 
 class NutritionService:
-    """Aplica regras de segurança antes de delegar a análise ao provedor."""
+    """Prepara o contexto nutricional e delega a análise ao OrchestratorAgent ou provedor."""
 
-    def __init__(self, provider: AnalysisProvider | None = None):
-        self.provider = provider or build_analysis_provider()
+    def __init__(
+        self,
+        provider: AnalysisProvider | None = None,
+        orchestrator: OrchestratorAgent | None = None,
+    ) -> None:
+        self.provider = provider
+        if orchestrator is not None:
+            self.orchestrator: OrchestratorAgent | None = orchestrator
+            self.provider_name = orchestrator.provider_name
+        elif provider is not None:
+            self.orchestrator = None
+            self.provider_name = getattr(provider, "name", "custom")
+        else:
+            self.orchestrator = build_default_orchestrator()
+            self.provider_name = self.orchestrator.provider_name
 
     def prepare(self, product: Product, profile: UserProfile) -> AnalysisContext:
         ingredient_text = product.ingredient_text()
@@ -56,40 +66,28 @@ class NutritionService:
             blocking_reasons=blocking_reasons,
         )
 
+    def get_agent_topology(self) -> dict[str, Any]:
+        """Retorna a topologia da árvore de agentes para composição da chave de cache."""
+        if self.orchestrator is not None:
+            return self.orchestrator.get_tree_topology()
+        return {"provider": self.provider_name}
+
     def analyze(self, product: Product, profile: UserProfile) -> AnalysisResult:
         context = self.prepare(product, profile)
-
-        guarded = deterministic_result(context)
-        if guarded is not None:
-            return append_nutrition(guarded, context)
-
-        reasons, evidence = verified_explanations(context)
-        assessment = assess_goal(product.nutrition, str(profile.goal or ""))
-        insufficient = assessment.state in {"inconsistent", "insufficient"} and str(profile.goal or "") in {
-            "muscle_gain", "weight_loss"}
-        if product.nutrition.basis == "unknown" and product.nutrition.has_any_value():
-            insufficient = True
-        if not product.nutrition.has_any_value():
-            insufficient = True
-        result = AnalysisResult(
-            status=AnalysisStatus.INSUFFICIENT_INFORMATION if insufficient else AnalysisStatus.ATTENTION,
-            product_name=product.name or product.ean,
-            summary=" ".join(reasons[:2]) if reasons else "Faltam dados para concluir a avaliação nutricional.",
-            reasons=[*reasons, NO_GUARANTEE],
-            evidence=evidence, provider="deterministic_nutrition",
-        )
-        settings = get_settings()
-        if not settings.gemini_enrichment_enabled or not reasons:
-            return result
-        # Only reorder verified explanations. Safety status and conflicts are immutable.
-        return enrich(result, context, self.provider, settings.gemini_enrichment_timeout_seconds)
+        if self.orchestrator is not None:
+            return self.orchestrator.analyze(context)
+        assert self.provider is not None
+        raw_response = self.provider(context)
+        return parse_provider_result(raw_response, self.provider_name, context)
 
 
 def analyze_product(
     product: Product,
     profile: UserProfile,
     provider: AnalysisProvider | None = None,
+    orchestrator: OrchestratorAgent | None = None,
 ) -> AnalysisResult:
     """Ponto de entrada prático para um adaptador de API ou serviço da aplicação."""
-
-    return NutritionService(provider=provider).analyze(product, profile)
+    return NutritionService(provider=provider, orchestrator=orchestrator).analyze(
+        product, profile
+    )

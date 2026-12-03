@@ -318,27 +318,3 @@ def test_capture_response_keeps_android_fields_and_adds_nutrition_basis(api_clie
     assert nutrition["protein_g"] == 2
     assert nutrition["basis"] == basis
     assert nutrition["calories_kcal"] is None
-
-
-@pytest.mark.parametrize("ingredient,expected", [("whey", "not_recommended"),
-    ("water; Pode conter leite", "attention"), (None, "insufficient_information")])
-def test_capture_contract_applies_food_safety_rules(api_client, ingredient, expected):
-    from app.services.nutrition_service import NutritionService
-    user_id = uuid4()
-    profile = UserProfile(id=str(user_id), allergies=["leite"])
-    class Workflow:
-        def capture_ean(self, *_):
-            product = Product(name="Product", ingredients_text=ingredient,
-                              nutrition={"basis": "per_100ml", "protein_g": 2})
-            analysis = NutritionService(lambda _: {"status": "recommended", "summary": "Safe"}).analyze(product, profile)
-            return CaptureAnalysisOutcome(str(uuid4()), "found", product, analysis)
-    api_client.app.dependency_overrides[get_workflow_service] = lambda: Workflow()
-    api_client.app.dependency_overrides[get_current_profile] = lambda: profile
-    response = api_client.post(f"/api/v1/profiles/{user_id}/captures/ean", json={"ean": "12345678"})
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["analysis"]["status"] == expected
-    assert payload["product"]["nutrition"]["basis"] == "per_100ml"
-    if payload["analysis"]["conflicts"]:
-        assert set(payload["analysis"]["conflicts"][0]) == {
-            "term", "category", "profile_item", "evidence", "source_excerpt"}

@@ -6,6 +6,7 @@ Gemini.
 ```text
 backend/
 ├── app/
+│   ├── agents/
 │   ├── config/
 │   ├── api/
 │   ├── gemini/
@@ -15,6 +16,8 @@ backend/
 │   └── main.py
 ├── tests/
 ├── .env.example
+├── ANALYSIS_FLOW.md
+├── MULTIAGENT_GUIDE.md
 ├── requirements.txt
 └── README.md
 ```
