@@ -19,8 +19,9 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.6-flash"
     nutrition_provider: str = "mock"
-    gemini_enrichment_enabled: bool = False
-    gemini_enrichment_timeout_seconds: float = Field(default=3.0, gt=0, le=10, allow_inf_nan=False)
+    multiagent_timeout_seconds: float = Field(default=30.0, gt=0, le=120, allow_inf_nan=False)
+    multiagent_max_retries: int = Field(default=2, ge=0, le=10)
+    analysis_flow_version: str = "multiagent-v1"
     database_url: str | None = None
     analysis_prompt_version: str = "v0008"
     jwt_secret_key: str | None = None
