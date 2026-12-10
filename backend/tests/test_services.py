@@ -1,7 +1,5 @@
 from types import SimpleNamespace
 
-import base64
-
 import pytest
 
 from app.config.settings import Settings
@@ -16,16 +14,17 @@ def test_default_settings_use_available_gemini_model(monkeypatch):
 
 def test_generate_response_uses_model_and_content(monkeypatch):
     class FakeResponse:
-        output_text = "Resposta simulada"
+        text = "Resposta simulada"
 
-    class FakeInteractions:
-        def create(self, *, model, input, timeout):
+    class FakeModels:
+        def generate_content(self, *, model, contents, config):
             assert model == "gemini-3.6-flash"
-            assert input == "prompt de teste"
+            assert contents == "prompt de teste"
+            assert config is not None
             return FakeResponse()
 
     class FakeClient:
-        interactions = FakeInteractions()
+        models = FakeModels()
 
     monkeypatch.setattr(gemini_client, "client", FakeClient())
     monkeypatch.setattr(
@@ -56,14 +55,14 @@ def test_generate_response_rejects_empty_prompt():
 
 def test_generate_response_rejects_empty_response(monkeypatch):
     class FakeResponse:
-        output_text = ""
+        text = ""
 
-    class FakeInteractions:
-        def create(self, *, model, input, timeout):
+    class FakeModels:
+        def generate_content(self, *, model, contents, config):
             return FakeResponse()
 
     class FakeClient:
-        interactions = FakeInteractions()
+        models = FakeModels()
 
     monkeypatch.setattr(gemini_client, "client", FakeClient())
     monkeypatch.setattr(
@@ -76,20 +75,20 @@ def test_generate_response_rejects_empty_response(monkeypatch):
         gemini_client.generate_response("prompt de teste")
 
 
-def test_generate_image_response_builds_interactions_image_input(monkeypatch):
+def test_generate_image_response_builds_multimodal_image_input(monkeypatch):
     captured = {}
 
     class FakeResponse:
-        output_text = "JSON do rótulo"
+        text = "JSON do rótulo"
 
-    class FakeInteractions:
-        def create(self, *, model, input, timeout):
+    class FakeModels:
+        def generate_content(self, *, model, contents, config):
             captured["model"] = model
-            captured["input"] = input
+            captured["contents"] = contents
             return FakeResponse()
 
     class FakeClient:
-        interactions = FakeInteractions()
+        models = FakeModels()
 
     monkeypatch.setattr(gemini_client, "client", FakeClient())
     monkeypatch.setattr(
@@ -102,21 +101,18 @@ def test_generate_image_response_builds_interactions_image_input(monkeypatch):
 
     assert result == "JSON do rótulo"
     assert captured["model"] == "gemini-3.6-flash"
-    assert captured["input"][0] == {"type": "text", "text": "leia o rótulo"}
-    assert captured["input"][1] == {
-        "type": "image",
-        "data": base64.b64encode(b"image-bytes").decode("ascii"),
-        "mime_type": "image/png",
-    }
+    assert captured["contents"][0] == "leia o rótulo"
+    assert captured["contents"][1].inline_data.data == b"image-bytes"
+    assert captured["contents"][1].inline_data.mime_type == "image/png"
 
 
-def test_generate_response_wraps_interactions_api_errors(monkeypatch):
-    class FakeInteractions:
-        def create(self, *, model, input, timeout):
+def test_generate_response_wraps_api_errors(monkeypatch):
+    class FakeModels:
+        def generate_content(self, *, model, contents, config):
             raise OSError("network unavailable")
 
     class FakeClient:
-        interactions = FakeInteractions()
+        models = FakeModels()
 
     monkeypatch.setattr(gemini_client, "client", FakeClient())
     monkeypatch.setattr(

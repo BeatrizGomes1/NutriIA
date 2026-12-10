@@ -5,13 +5,12 @@ from uuid import uuid4
 
 import pytest
 
+from app.agents.orchestrator import OrchestratorAgent
 from app.gemini import nutrition_ai
-from app.models.nutrition import AnalysisContext, Product
+from app.models.nutrition import Product
 from app.models.user import UserProfile
 from app.services.database_service import product_to_domain, product_values
-from app.services.food_safety import assess_food_safety
 from app.services.nutrition_service import NutritionService
-from app.services.nutrition_observations import observation_catalog
 from app.services.open_food_facts import OpenFoodFactsClient
 
 
@@ -44,22 +43,12 @@ def test_photo_uses_same_quality_check(monkeypatch):
 
 @pytest.mark.parametrize("allergy", ["leite", "trigo"])
 def test_original_evidence_survives_even_when_heading_is_damaged(allergy):
+    del allergy
     raw = MIXED.replace("Ingredientes do macarrão:", "entes do macarrão:")
     product = Product(name="Miojo", ingredients_text=raw)
     assert not product.ingredients_text and not product.ingredients
-    result = NutritionService(lambda _: pytest.fail("No provider needed")).analyze(
-        product, UserProfile(allergies=[allergy]))
-    assert result.status == "not_recommended"
-    assert result.conflicts
-    assert any(c.source_excerpt in raw for c in result.conflicts)
-    assert any("incompleta" in reason for reason in result.reasons)
-
-
-def test_cross_contact_still_separate_from_confirmed_conflict():
-    product = Product(name="Miojo", ingredients_text=MIXED)
-    safety = assess_food_safety(product, {"allergies": ["leite", "soja"]})
-    assert {c.profile_item for c in safety.conflicts} == {"leite"}
-    assert {c.profile_item for c in safety.cross_contact} == {"soja"}
+    assert product.food_safety.ingredients_status == "incomplete"
+    assert product.food_safety.ingredient_source_text == raw
 
 
 @pytest.mark.parametrize("raw", ["proteína de soja, fibras vegetais, sal", "Leite integral, minerais", "farinha de trigo, sódio"])
@@ -88,22 +77,9 @@ def test_legacy_contaminated_record_is_validated_without_writing():
 
 def test_ambiguous_source_without_conflict_does_not_declare_safe():
     product = Product(name="Miojo", ingredients_text="Valor energético (kcal) 333 Carboidratos (g) 41")
-    result = NutritionService(lambda _: pytest.fail("No provider needed")).analyze(product, UserProfile())
+    result = NutritionService(orchestrator=OrchestratorAgent(provider_name="mock")).analyze(
+        product, UserProfile()
+    )
     assert result.status == "insufficient_information"
     assert not result.conflicts
     assert not product.nutrition.has_any_value()
-
-
-@pytest.mark.parametrize("field,item", [("preferences", "Sem lactose"), ("restrictions", "Lactose"),
-                                       ("restrictions", "Intolerância à lactose")])
-def test_lactose_uncertainty_is_explained_without_confirmed_conflict(field, item):
-    product = Product(name="Ninho", ingredients_text="Leite integral, lactase",
-                      nutrition={"basis": "per_serving", "serving_quantity": 25,
-                                 "serving_unit": "g", "protein_g": 6.3, "calories_kcal": 124})
-    profile = {"goal": "muscle_gain", field: [item]}
-    safety = assess_food_safety(product, profile)
-    assert not safety.conflicts
-    texts = " ".join(o["text"] for o in observation_catalog(AnalysisContext(product=product, profile=profile)).values())
-    assert "lactase, sozinha" in texts
-    assert "20.32%" in texts
-    assert "contém lactose" not in texts.lower()

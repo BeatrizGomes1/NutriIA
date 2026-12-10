@@ -1,9 +1,29 @@
-# Fluxo determinístico e reconciliação de tentativas
+# Fluxo multiagente e reconciliação de tentativas
 
-- EAN: OFF → validação dos ingredientes → regras alimentares → avaliação quantitativa e observações verificadas → persistência → HTTP. A análise funciona sem Gemini e nunca usa ausência de conflito como garantia de segurança.
-- `gemini_enrichment_enabled` é falso por padrão. Quando habilitado, apenas reordena explicações já verificadas, com limite padrão de 3 s, máximo de 10 s. Falhas, respostas inválidas e respostas tardias preservam o resultado local. Duas chamadas opcionais podem permanecer em execução por processo; saturação retorna imediatamente o resultado local. Essas threads não acessam o banco.
-- O SDK recebe timeout explícito e uma tentativa; o limite de espera da análise opcional é aplicado também pelo chamador, independentemente do comportamento do SDK. A extração por foto continua exigindo leitura da imagem antes de existir um produto estruturado; não se inventa um produto quando a extração falha.
-- O cache inclui a nova versão do fluxo e a configuração de enriquecimento, além de produto, perfil e versões das regras. Um lock por chave evita processamento simultâneo duplicado no mesmo processo. A chave única no PostgreSQL impede linhas de análise duplicadas entre processos; o lock em memória não é uma garantia distribuída contra chamadas externas duplicadas.
+## Fluxo principal de análise
+
+1. **Captura**:
+   - **EAN**: consulta o Open Food Facts para montar o `Product` estruturado (nome, marca, ingredientes, tabela nutricional e declarações brutas de segurança alimentar).
+   - **Foto do rótulo**: valida a imagem enviada e solicita extração estruturada via Gemini Vision (`nutrition_ai.py`) antes de existir um `Product`. Não se inventa um produto quando a extração falha.
+2. **Coleta de dados (`Product` + `UserProfile`)**: o `NutritionService` prepara o `AnalysisContext` com os dados coletados do produto e do perfil do usuário (`goal`, `allergies`, `restrictions`, `preferences`), além de eventuais `blocking_reasons` informativos (por exemplo, ausência de identificação ou de ingredientes).
+   - As antigas regras determinísticas de `food_safety`, `goal_assessment`, `nutrition_observations` e `optional_enrichment` foram removidas do fluxo principal.
+   - `Product.food_safety` (`FoodSafetyData`: `ingredients_status`, `allergen_statement`, `cross_contact_statement`, `ingredient_source_text`) permanece apenas como dado bruto coletado e repassado integralmente aos agentes.
+3. **Verificação de cache**: o `NutritionWorkflowService` calcula a chave SHA-256 (`build_analysis_cache_key`) incluindo `analysis_flow_version` (`multiagent-v1`), `user_id`, `product` (incluindo `food_safety`), `profile`, `provider`, `model`, `prompt_version` e a topologia da árvore de agentes (`get_tree_topology()`).
+   - Um lock em memória por chave evita processamento simultâneo duplicado no mesmo processo.
+   - A chave única no PostgreSQL impede linhas de análise duplicadas entre processos; o lock em memória não é uma garantia distribuída contra chamadas externas duplicadas.
+4. **Árvore hierárquica de agentes (`OrchestratorAgent`)**:
+   - Em caso de *cache miss*, o fluxo aciona o `OrchestratorAgent` (nó raiz da árvore de agentes).
+   - Se houver agentes filhos especializados registrados (via `AgentRegistry` ou `add_child`), eles são executados em paralelo (`ThreadPoolExecutor`) antes do pai, produzindo `AgentReport`s agregados em `agent_input.child_reports`.
+   - Se não houver agentes filhos registrados, o `OrchestratorAgent` executa a análise diretamente via provedor configurado (Gemini ou `mock` em desenvolvimento/testes).
+5. **Retry iterativo com feedback de erro**:
+   - Cada agente na árvore executa até `1 + max_retries` tentativas (configurado por `MULTIAGENT_MAX_RETRIES`, padrão `2`, e `MULTIAGENT_TIMEOUT_SECONDS`, padrão `30.0` s).
+   - Quando uma tentativa falha (erro de execução, resposta inválida ou falha na validação estrutural), a descrição do erro é adicionada a `feedback_history` e enviada na tentativa seguinte para correção iterativa.
+   - Esgotadas as tentativas, é levantada `AgentExecutionError`.
+6. **Validação estrutural básica (`validator.py`)**:
+   - `validate_analysis_output` verifica apenas a integridade estrutural da saída (`status` válido em `AnalysisStatus`, `summary` não vazio, `reasons` com ao menos um item, `conflicts` compatíveis com `Conflict`, `evidence` como lista de strings e `disclaimer`), removendo cercas markdown quando necessário.
+   - A validação é **não invasiva**: não altera decisões semânticas, status ou justificativas produzidas pelo orquestrador.
+7. **Persistência e resposta HTTP**:
+   - O `AnalysisResult` validado é persistido no PostgreSQL (`database_service.py`), vinculado à captura (`product_captures`) e retornado pela API.
 
 ## Associação e compatibilidade
 

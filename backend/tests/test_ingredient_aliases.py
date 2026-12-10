@@ -1,39 +1,25 @@
 from app.gemini.prompts import PRODUCT_ANALYSIS_PROMPT
-from app.models.nutrition import AnalysisContext, AnalysisStatus, Product
-from app.services.analysis_provider import MockAnalysisProvider
+from app.utils.ingredient_aliases import find_ingredient_alias
 
 
-def test_mock_matches_english_milk_and_sugar_terms_on_portuguese_profile():
-    product = Product(
-        name="Creme de avelã",
-        ingredients_text="Sugar, skimmed milk powder, hazelnuts",
-    )
-    context = AnalysisContext(
-        product=product,
-        profile={"allergies": ["leite"], "restrictions": ["açúcar"]},
-    )
+def test_alias_helper_matches_english_milk_and_sugar_terms_on_portuguese_profile():
+    ingredients = "Sugar, skimmed milk powder, hazelnuts"
 
-    result = MockAnalysisProvider()(context)
+    milk_match = find_ingredient_alias("leite", ingredients)
+    sugar_match = find_ingredient_alias("açúcar", ingredients)
 
-    assert result.status == AnalysisStatus.NOT_RECOMMENDED
-    assert {conflict.source_excerpt for conflict in result.conflicts} == {
-        "Sugar",
-        "skimmed milk powder",
-    }
+    assert milk_match is not None
+    assert milk_match.source_excerpt == "skimmed milk powder"
+    assert sugar_match is not None
+    assert sugar_match.source_excerpt == "Sugar"
 
 
 def test_maltodextrin_is_flagged_as_related_not_equivalent_to_sugar():
-    context = AnalysisContext(
-        product=Product(name="Produto", ingredients_text="Maltodextrin, salt"),
-        profile={"restrictions": ["açúcar"]},
-    )
+    match = find_ingredient_alias("açúcar", "Maltodextrin, salt")
 
-    result = MockAnalysisProvider()(context)
-
-    assert result.status == AnalysisStatus.ATTENTION
-    assert len(result.conflicts) == 1
-    assert result.conflicts[0].source_excerpt == "Maltodextrin"
-    assert "não é sinônimo químico de açúcar" in result.conflicts[0].evidence
+    assert match is not None
+    assert match.relation == "related"
+    assert match.source_excerpt == "Maltodextrin"
 
 
 def test_product_prompt_requests_aliases_and_literal_evidence():
