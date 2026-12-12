@@ -36,8 +36,9 @@
                 android:layout_marginTop="18dp"
                 android:letterSpacing="0.08"
                 android:text="@string/new_analysis"
-                android:textColor="@color/text_muted"
-                android:textSize="12sp" />
+                android:textColor="@color/green_primary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:layout_width="match_parent"

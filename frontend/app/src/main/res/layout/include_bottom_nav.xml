@@ -80,20 +80,22 @@
         android:clickable="true"
         android:focusable="true"
         android:gravity="center"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
 
         <FrameLayout
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:background="@drawable/bg_nav_scan">
 
             <ImageView
                 android:id="@+id/navEscanearIcon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
+                android:layout_width="23dp"
+                android:layout_height="23dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/nav_scan"
-                android:src="@drawable/ic_barcode"
+                android:src="@drawable/ic_scan_viewfinder"
                 app:tint="@color/white" />
         </FrameLayout>
 
