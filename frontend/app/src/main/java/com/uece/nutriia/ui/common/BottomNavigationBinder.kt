@@ -17,9 +17,10 @@ import com.uece.nutriia.ui.historico.HistoricoActivity
 import com.uece.nutriia.ui.inicio.InicioActivity
 import com.uece.nutriia.ui.perfil.PerfilActivity
 import com.uece.nutriia.ui.restricoes.RestricoesActivity
+import com.uece.nutriia.ui.recomendacoes.RecomendacoesActivity
 
 enum class BottomTab {
-    INICIO, HISTORICO, ESCANEAR, RESTRICOES, PERFIL,
+    INICIO, HISTORICO, ESCANEAR, PARA_VOCE, PERFIL,
 
     // Telas fora das abas (ex.: resultado da análise).
     NENHUMA
@@ -48,7 +49,7 @@ object BottomNavigationBinder {
 
         styleItem(nav.navInicioIcon, nav.navInicioLabel, selected == BottomTab.INICIO, selectedColor, unselectedColor)
         styleItem(nav.navHistoricoIcon, nav.navHistoricoLabel, selected == BottomTab.HISTORICO, selectedColor, unselectedColor)
-        styleItem(nav.navRestricoesIcon, nav.navRestricoesLabel, selected == BottomTab.RESTRICOES, selectedColor, unselectedColor)
+        styleItem(nav.navParaVoceIcon, nav.navParaVoceLabel, selected == BottomTab.PARA_VOCE, selectedColor, unselectedColor)
         styleItem(nav.navPerfilIcon, nav.navPerfilLabel, selected == BottomTab.PERFIL, selectedColor, unselectedColor)
         nav.navEscanearLabel.setTextColor(
             if (selected == BottomTab.ESCANEAR) selectedColor else unselectedColor
@@ -67,8 +68,8 @@ object BottomNavigationBinder {
         nav.navEscanear.setOnClickListener {
             openTab(activity, EscanearActivity::class.java, selected == BottomTab.ESCANEAR)
         }
-        nav.navRestricoes.setOnClickListener {
-            openTab(activity, RestricoesActivity::class.java, selected == BottomTab.RESTRICOES)
+        nav.navParaVoce.setOnClickListener {
+            openTab(activity, RecomendacoesActivity::class.java, selected == BottomTab.PARA_VOCE)
         }
         nav.navPerfil.setOnClickListener {
             openTab(activity, PerfilActivity::class.java, selected == BottomTab.PERFIL)

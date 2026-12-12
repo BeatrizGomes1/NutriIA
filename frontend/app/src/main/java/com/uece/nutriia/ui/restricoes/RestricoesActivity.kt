@@ -37,7 +37,7 @@ class RestricoesActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         ScreenInsets.apply(binding.root, binding.bottomNav.root)
-        BottomNavigationBinder.bind(this, binding.bottomNav, BottomTab.RESTRICOES)
+        BottomNavigationBinder.bind(this, binding.bottomNav, BottomTab.PERFIL)
 
         binding.edtBuscar.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit

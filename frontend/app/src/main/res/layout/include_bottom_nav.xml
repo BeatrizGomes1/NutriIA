@@ -108,7 +108,7 @@
     </LinearLayout>
 
     <LinearLayout
-        android:id="@+id/navRestricoes"
+        android:id="@+id/navParaVoce"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
@@ -121,18 +121,18 @@
         android:paddingBottom="4dp">
 
         <ImageView
-            android:id="@+id/navRestricoesIcon"
+            android:id="@+id/navParaVoceIcon"
             android:layout_width="24dp"
             android:layout_height="24dp"
-            android:contentDescription="@string/nav_restrictions"
-            android:src="@drawable/ic_search" />
+            android:contentDescription="@string/nav_for_you"
+            android:src="@drawable/ic_heart" />
 
         <TextView
-            android:id="@+id/navRestricoesLabel"
+            android:id="@+id/navParaVoceLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="@string/nav_restrictions"
+            android:text="@string/nav_for_you"
             android:textColor="@color/nav_unselected"
             android:textSize="11sp" />
     </LinearLayout>
