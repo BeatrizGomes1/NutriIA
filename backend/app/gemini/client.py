@@ -1,3 +1,4 @@
+from threading import Lock
 from typing import Any
 
 from google import genai
@@ -7,6 +8,7 @@ from app.config.settings import Settings, get_settings
 
 
 client = None
+_client_init_lock = Lock()
 
 
 def _build_client(settings: Settings | None = None):
@@ -61,7 +63,9 @@ def _generate_content(
 
     settings = get_settings()
     if client is None:
-        client = _build_client(settings)
+        with _client_init_lock:
+            if client is None:
+                client = _build_client(settings)
 
     if client is None:
         raise RuntimeError("GEMINI_API_KEY is not configured")

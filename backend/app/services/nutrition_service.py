@@ -1,6 +1,7 @@
 from typing import Any
 
 from app.agents.orchestrator import OrchestratorAgent, build_default_orchestrator
+from app.agents.specialists import build_specialist_registry
 from app.config.settings import get_settings
 from app.models.nutrition import (
     AnalysisContext,
@@ -42,7 +43,11 @@ class NutritionService:
             self.orchestrator = None
             self.provider_name = getattr(provider, "name", "custom")
         else:
-            self.orchestrator = build_default_orchestrator()
+            provider_name = get_settings().nutrition_provider.strip().lower()
+            registry = build_specialist_registry() if provider_name == "gemini" else None
+            self.orchestrator = build_default_orchestrator(
+                provider_name=provider_name, registry=registry
+            )
             self.provider_name = self.orchestrator.provider_name
 
     def prepare(self, product: Product, profile: UserProfile) -> AnalysisContext:
