@@ -19,6 +19,7 @@ import com.uece.nutriia.databinding.ActivityAnaliseAndamentoBinding
 import com.uece.nutriia.databinding.ItemEtapaAnaliseBinding
 import com.uece.nutriia.ui.common.BottomNavigationBinder
 import com.uece.nutriia.ui.common.BottomTab
+import com.uece.nutriia.ui.common.HistoricoOcultoStore
 import com.uece.nutriia.ui.common.ScreenInsets
 import com.uece.nutriia.ui.common.exigirSessao
 import com.uece.nutriia.ui.common.mostrarErro
@@ -120,7 +121,9 @@ class AnaliseAndamentoActivity : AppCompatActivity() {
                     }
                     animarProgresso(100)
                     marcarCardConcluido()
-                    resultado = ResultadoActivity.paraAnalise(this@AnaliseAndamentoActivity, resposta.dados, ean)
+                    val analiseGerada = ResultadoActivity.paraAnalise(this@AnaliseAndamentoActivity, resposta.dados, ean)
+                    HistoricoOcultoStore.restaurar(this@AnaliseAndamentoActivity, analiseGerada)
+                    resultado = analiseGerada
                     if (resposta.dados.processamento == "pending") return@launch
                     binding.txtAnaliseConcluida.visibility = View.VISIBLE
                     delay(TEMPO_ETAPA_MS)

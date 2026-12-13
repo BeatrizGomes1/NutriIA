@@ -92,12 +92,14 @@ class PerfilActivity : AppCompatActivity() {
         val objetivo = getString(
             if (perfil.objective == Objetivo.GANHO_DE_MASSA) R.string.goal_muscle_gain else R.string.goal_weight_loss
         )
-        // Alergias + ingredientes evitados, que geram conflitos na análise.
-        val restricoes = perfil.alergias.size + perfil.ingredientesEvitados.size
-        binding.txtResumo.text = resources.getQuantityString(R.plurals.profile_summary, restricoes, objetivo, restricoes)
-        val evitados = perfil.ingredientesEvitados.size
+        val unicos = (perfil.alergias + perfil.ingredientesEvitados)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+        val total = unicos.size
+        binding.txtResumo.text = resources.getQuantityString(R.plurals.profile_summary, total, objetivo, total)
         binding.opcaoIngredientes.descricao.text =
-            resources.getQuantityString(R.plurals.avoided_count, evitados, evitados)
+            resources.getQuantityString(R.plurals.avoided_count, total, total)
     }
 
     private fun configurarOpcao(

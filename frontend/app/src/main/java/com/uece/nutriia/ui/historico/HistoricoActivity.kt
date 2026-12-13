@@ -1,22 +1,28 @@
 package com.uece.nutriia.ui.historico
 
+import android.graphics.Color
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.snackbar.Snackbar
 import com.uece.nutriia.R
 import com.uece.nutriia.data.model.Analise
 import com.uece.nutriia.data.remote.ApiResult
 import com.uece.nutriia.data.repository.AnaliseRepository
 import com.uece.nutriia.databinding.ActivityHistoricoBinding
+import com.uece.nutriia.databinding.ViewSnackbarDesfazerBinding
 import com.uece.nutriia.ui.common.BottomNavigationBinder
 import com.uece.nutriia.ui.common.BottomTab
+import com.uece.nutriia.ui.common.HistoricoOcultoStore
 import com.uece.nutriia.ui.common.ScreenInsets
 import com.uece.nutriia.ui.common.exigirSessao
 import com.uece.nutriia.ui.common.mostrarErro
@@ -26,7 +32,10 @@ import kotlinx.coroutines.launch
 class HistoricoActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityHistoricoBinding
-    private val adapter = HistoricoAdapter { analise -> ResultadoActivity.abrir(this, analise) }
+    private val adapter = HistoricoAdapter(
+        aoClicar = { analise -> ResultadoActivity.abrir(this, analise) },
+        aoExcluir = { analise -> removerAnalise(analise) }
+    )
     private val repository = AnaliseRepository()
     private var analises: List<Analise> = emptyList()
     private var filtro = Filtro.TODOS
@@ -35,6 +44,7 @@ class HistoricoActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         if (!exigirSessao()) return
         enableEdgeToEdge()
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
         binding = ActivityHistoricoBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -48,10 +58,15 @@ class HistoricoActivity : AppCompatActivity() {
         binding.chipRecomendados.setOnClickListener { selecionarFiltro(Filtro.RECOMENDADOS) }
         binding.chipNaoRecomendados.setOnClickListener { selecionarFiltro(Filtro.NAO_RECOMENDADOS) }
 
+        binding.btnLimparBusca.setOnClickListener {
+            binding.edtBuscar.setText("")
+        }
+
         binding.edtBuscar.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
+                binding.btnLimparBusca.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
                 atualizarLista()
             }
         })
@@ -61,8 +76,44 @@ class HistoricoActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Recarrega ao voltar de uma nova análise (a Activity é reaproveitada).
         if (::binding.isInitialized) carregarHistorico()
+    }
+
+    private fun removerAnalise(analise: Analise) {
+        val posicaoOriginal = analises.indexOf(analise)
+        if (posicaoOriginal == -1) return
+
+        HistoricoOcultoStore.ocultar(this, analise)
+        analises = analises.filterNot { it === analise }
+        atualizarContadoresChips()
+        atualizarLista()
+
+        val snackbar = Snackbar.make(binding.historicoRoot, "", Snackbar.LENGTH_LONG)
+            .setAnchorView(binding.bottomNav.root)
+
+        val snackbarLayout = snackbar.view as ViewGroup
+        snackbarLayout.setBackgroundColor(Color.TRANSPARENT)
+        snackbarLayout.backgroundTintList = null
+        snackbarLayout.outlineProvider = null
+        snackbarLayout.elevation = 0f
+        snackbarLayout.setPadding(24, 0, 24, 16)
+        snackbarLayout.removeAllViews()
+
+        val snackBinding = ViewSnackbarDesfazerBinding.inflate(layoutInflater, snackbarLayout, false)
+        snackBinding.txtSnackbarMensagem.text = "Item removido do histórico"
+        snackBinding.btnSnackbarAcao.setOnClickListener {
+            HistoricoOcultoStore.restaurar(this, analise)
+            val restaurada = analises.toMutableList().apply {
+                add(posicaoOriginal.coerceAtMost(size), analise)
+            }
+            analises = restaurada
+            atualizarContadoresChips()
+            atualizarLista()
+            snackbar.dismiss()
+        }
+
+        snackbarLayout.addView(snackBinding.root)
+        snackbar.show()
     }
 
     private fun carregarHistorico() {
@@ -74,7 +125,8 @@ class HistoricoActivity : AppCompatActivity() {
             binding.progressHistorico.visibility = View.GONE
             when (resultado) {
                 is ApiResult.Sucesso -> {
-                    analises = resultado.dados
+                    analises = HistoricoOcultoStore.filtrarVisiveis(this@HistoricoActivity, resultado.dados)
+                    atualizarContadoresChips()
                     atualizarLista()
                 }
                 is ApiResult.Erro -> {
@@ -87,6 +139,16 @@ class HistoricoActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun atualizarContadoresChips() {
+        val total = analises.size
+        val rec = analises.count { it.recomendado }
+        val naoRec = analises.count { it.naoRecomendado }
+
+        binding.chipTodos.text = if (total > 0) "${getString(R.string.filter_all)} ($total)" else getString(R.string.filter_all)
+        binding.chipRecomendados.text = if (rec > 0) "${getString(R.string.filter_recommended)} ($rec)" else getString(R.string.filter_recommended)
+        binding.chipNaoRecomendados.text = if (naoRec > 0) "${getString(R.string.filter_not_recommended)} ($naoRec)" else getString(R.string.filter_not_recommended)
     }
 
     private fun selecionarFiltro(novoFiltro: Filtro) {
@@ -116,8 +178,8 @@ class HistoricoActivity : AppCompatActivity() {
                 Filtro.NAO_RECOMENDADOS -> analise.naoRecomendado
             }
             val bateBusca = busca.isEmpty() ||
-                analise.nome.contains(busca, ignoreCase = true) ||
-                analise.marca.contains(busca, ignoreCase = true)
+                    analise.nome.contains(busca, ignoreCase = true) ||
+                    analise.marca.contains(busca, ignoreCase = true)
             bateFiltro && bateBusca
         }
         adapter.atualizar(filtrados)

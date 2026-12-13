@@ -24,7 +24,7 @@ import com.uece.nutriia.ui.common.mostrarErro
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-/** "Ingredientes que evito": edita avoided_ingredients do perfil via PUT /profiles/{id}. */
+/** "Ingredientes que evito": sincroniza avoided_ingredients, declared_allergies e food_preferences via PUT /profiles/{id}. */
 class RestricoesActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityRestricoesBinding
@@ -52,7 +52,6 @@ class RestricoesActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) = mostrarSugestoes()
         })
-        // Enter no teclado adiciona o termo digitado, mesmo fora das sugestões.
         binding.edtBuscar.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 val termo = binding.edtBuscar.text.toString().trim()
@@ -95,13 +94,34 @@ class RestricoesActivity : AppCompatActivity() {
             when (resultado) {
                 is ApiResult.Sucesso -> {
                     perfil = resultado.dados
-                    selecionados = resultado.dados.ingredientesEvitados
+                    val vindosDePreferencias = resultado.dados.preferencias.mapNotNull { pref ->
+                        when (pref.trim().lowercase(LOCALE_PT_BR)) {
+                            "sem açúcar" -> "Açúcar"
+                            "sem lactose" -> "Lactose"
+                            else -> null
+                        }
+                    }
+                    selecionados = unificarSemDuplicatas(
+                        resultado.dados.alergias + vindosDePreferencias,
+                        resultado.dados.ingredientesEvitados
+                    )
                     binding.conteudoRestricoes.visibility = View.VISIBLE
                     renderizar()
                 }
                 is ApiResult.Erro -> mostrarErro(resultado)
             }
         }
+    }
+
+    private fun unificarSemDuplicatas(listaA: List<String>, listaB: List<String>): List<String> {
+        val resultado = mutableListOf<String>()
+        (listaA + listaB).forEach { item ->
+            val formatado = formatarTermo(item)
+            if (formatado.isNotEmpty() && resultado.none { it.equals(formatado, ignoreCase = true) }) {
+                resultado.add(formatado)
+            }
+        }
+        return resultado
     }
 
     private fun renderizar() {
@@ -132,7 +152,6 @@ class RestricoesActivity : AppCompatActivity() {
         preencherGrupo(binding.grupoAditivos, ADITIVOS, busca)
         preencherGrupo(binding.grupoEstimulantesDoces, ESTIMULANTES_E_DOCES, busca)
 
-        // Termo livre que não está nas sugestões.
         binding.grupoSugestoes.removeAllViews()
         val todasSugestoes = ALERGIAS_COMUNS + INTOLERANCIAS + ADITIVOS + ESTIMULANTES_E_DOCES
         val jaExiste = (todasSugestoes + selecionados).any { it.equals(busca, ignoreCase = true) }
@@ -174,17 +193,58 @@ class RestricoesActivity : AppCompatActivity() {
         salvar(selecionados + formatado)
     }
 
-    private fun remover(termo: String) = salvar(selecionados - termo)
+    private fun remover(termo: String) = salvar(
+        selecionados.filterNot { it.equals(termo, ignoreCase = true) }
+    )
 
-    // Atualiza a tela na hora e desfaz se o backend recusar.
+    private fun ehAlergiaClinica(termo: String): Boolean =
+        ALERGIAS_CLINICAS_RECONHECIDAS.any { it.equals(termo, ignoreCase = true) }
+
+    // Atualiza a tela na hora e sincroniza alergias, preferências e ingredientes evitados no backend.
     private fun salvar(novaLista: List<String>) {
         val atual = perfil ?: return
         val anterior = selecionados
         selecionados = novaLista
         renderizar()
 
+        val novasAlergias = buildList<String> {
+            atual.alergias.forEach { alergia ->
+                if (novaLista.any { it.equals(alergia, ignoreCase = true) } &&
+                    none { it.equals(alergia, ignoreCase = true) }
+                ) {
+                    add(formatarTermo(alergia))
+                }
+            }
+            novaLista.forEach { item ->
+                if (ehAlergiaClinica(item) && none { it.equals(item, ignoreCase = true) }) {
+                    add(formatarTermo(item))
+                }
+            }
+        }
+
+        val temAcucar = novaLista.any { it.equals("Açúcar", ignoreCase = true) }
+        val temLactose = novaLista.any { it.equals("Lactose", ignoreCase = true) }
+
+        val novasPreferencias = buildList<String> {
+            atual.preferencias.forEach { pref ->
+                val ignorar = pref.equals("Sem açúcar", ignoreCase = true) ||
+                        pref.equals("Sem lactose", ignoreCase = true)
+                if (!ignorar && none { it.equals(pref, ignoreCase = true) }) {
+                    add(pref)
+                }
+            }
+            if (temAcucar) add("Sem açúcar")
+            if (temLactose) add("Sem lactose")
+        }
+
         lifecycleScope.launch {
-            val resultado = repository.atualizar(atual.paraRequest().copy(ingredientesEvitados = novaLista))
+            val resultado = repository.atualizar(
+                atual.paraRequest().copy(
+                    alergias = novasAlergias,
+                    ingredientesEvitados = novaLista,
+                    preferencias = novasPreferencias
+                )
+            )
             when (resultado) {
                 is ApiResult.Sucesso -> perfil = resultado.dados
                 is ApiResult.Erro -> {
@@ -210,6 +270,10 @@ class RestricoesActivity : AppCompatActivity() {
         )
         val ESTIMULANTES_E_DOCES = listOf(
             "Cafeína", "Açúcar", "Adoçantes"
+        )
+
+        val ALERGIAS_CLINICAS_RECONHECIDAS = listOf(
+            "Amendoim", "Castanha", "Ovos", "Peixe", "Leite", "Soja", "Crustáceos", "Glúten"
         )
     }
 }
