@@ -87,4 +87,10 @@
         <item name="android:background">@android:color/transparent</item>
     </style>
 
+    <style name="Theme.NutriIA.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/green_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="postSplashScreenTheme">@style/Theme.NutriIA</item>
+    </style>
+
 </resources>

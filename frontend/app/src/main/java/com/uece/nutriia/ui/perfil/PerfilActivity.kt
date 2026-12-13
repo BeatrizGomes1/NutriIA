@@ -39,7 +39,7 @@ class PerfilActivity : AppCompatActivity() {
         ScreenInsets.apply(binding.root, binding.bottomNav.root)
         BottomNavigationBinder.bind(this, binding.bottomNav, BottomTab.PERFIL)
 
-        configurarOpcao(binding.opcaoDadosPessoais, R.drawable.ic_info, R.string.personal_data, getString(R.string.personal_data_desc)) {
+        configurarOpcao(binding.opcaoDadosPessoais, R.drawable.ic_user_outline, R.string.personal_data, getString(R.string.personal_data_desc)) {
             OnboardingActivity.abrirEdicao(this)
         }
         configurarOpcao(binding.opcaoIngredientes, R.drawable.ic_block, R.string.avoided_ingredients, "") {
@@ -47,7 +47,7 @@ class PerfilActivity : AppCompatActivity() {
                 addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             })
         }
-        configurarOpcao(binding.opcaoComoFunciona, R.drawable.ic_block, R.string.how_analysis_works, getString(R.string.how_analysis_works_desc)) {
+        configurarOpcao(binding.opcaoComoFunciona, R.drawable.ic_shield_ai, R.string.how_analysis_works, getString(R.string.how_analysis_works_desc)) {
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.how_analysis_works)
                 .setMessage(R.string.how_analysis_works_text)
