@@ -19,3 +19,4 @@
 | [v0015](v0015-nutrition-agent/) | Agente especialista em tabela nutricional | Implementado; testes offline validados |
 | [v0016](v0016-composition-agent/) | Agente especialista em composição de alimentos | Implementado; testes offline validados |
 | [v0017](v0017-personalization-agent/) | Agente especialista em personalização alimentar | Implementado; testes offline validados |
+| [v0018](v0018-critical-agent/) | Agente de revisão crítica dos especialistas | Implementado; testes offline validados |
