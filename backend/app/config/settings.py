@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     multiagent_max_retries: int = Field(default=2, ge=0, le=10)
     analysis_flow_version: str = "multiagent-v1"
     database_url: str | None = None
-    analysis_prompt_version: str = "v0019"
+    analysis_prompt_version: str = "v0020"
     jwt_secret_key: str | None = None
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 30

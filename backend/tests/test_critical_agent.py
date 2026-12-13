@@ -142,7 +142,8 @@ def test_full_tree_runs_specialists_in_parallel_and_reuses_reports_on_retry(cont
     nutrition = specialist("Afirmação nutricional rejeitada.")
     composition = specialist("Presença declarada de leite.")
     personalization = specialist("Conflito com a alergia a leite.")
-    reviewed = ["Proteína: 8 g por 100 g.", "Leite declarado.", "Conflito com alergia a leite."]
+    limitation = "A fonte informa possível contato cruzado com soja; a presença não foi confirmada."
+    reviewed = ["Proteína: 8 g por 100 g.", "Leite declarado.", "Conflito com alergia a leite.", limitation]
     conflict = {
         "term": "leite", "category": "allergy", "profile_item": "leite",
         "evidence": "Presença declarada.", "source_excerpt": "CONTÉM LEITE.",
@@ -159,9 +160,17 @@ def test_full_tree_runs_specialists_in_parallel_and_reuses_reports_on_retry(cont
         root_llm.assert_not_called()
         return next(responses)
 
-    def synthesize(_prompt, _instruction):
+    def synthesize(prompt, _instruction):
         assert critical_llm.call_count == 2
-        return '{"status": "attention", "summary": "Síntese simulada."}'
+        report = read_section(prompt, "RELATÓRIOS DOS AGENTES ESPECIALISTAS")[0]
+        assert "leve a reasons as ressalvas" in prompt
+        return json.dumps({
+            "status": "attention",
+            "summary": "Síntese simulada.",
+            "reasons": [report["findings"][-1]],
+            "conflicts": report["conflicts"],
+            "evidence": report["evidence"],
+        })
 
     critical_llm = Mock(side_effect=review)
     root_llm = Mock(side_effect=synthesize)
@@ -174,7 +183,11 @@ def test_full_tree_runs_specialists_in_parallel_and_reuses_reports_on_retry(cont
     )
     root = OrchestratorAgent(llm_callable=root_llm, children=[critical], max_retries=0)
 
-    assert root.analyze(context).summary == "Síntese simulada."
+    result = root.analyze(context)
+    assert result.summary == "Síntese simulada."
+    assert result.reasons == [limitation]
+    assert result.conflicts[0].source_excerpt == "CONTÉM LEITE."
+    assert result.evidence == ["CONTÉM LEITE."]
 
     for llm in (nutrition, composition, personalization):
         llm.assert_called_once()

@@ -91,7 +91,7 @@ as cinco chamadas de análise.
 A chave de cache inclui a topologia em ordem de registro, o provedor, o
 modelo, a versão do fluxo e do prompt, o usuário e os dados relevantes do
 produto e do perfil. Isso separa a árvore do fluxo direto mesmo com a
-mesma versão de prompt. `ANALYSIS_PROMPT_VERSION` tem padrão `v0019`.
+mesma versão de prompt. `ANALYSIS_PROMPT_VERSION` tem padrão `v0020`.
 Em ambientes que sobrescrevem essa variável, alinhe o valor com a versão
 implantada. Atualize a versão quando mudar os prompts especializados ou a
 síntese. A invalidação é lógica e preserva os registros anteriores.

@@ -168,6 +168,6 @@ Com `NUTRITION_PROVIDER=gemini`, o caminho padrão executa três especialistas
 em paralelo, seguidos do crítico e do orquestrador. Consulte o
 [guia multiagente](MULTIAGENT_GUIDE.md) para configuração, ordem e testes.
 O cache considera usuário, conteúdo do produto, perfil, provedor, modelo,
-topologia e `ANALYSIS_PROMPT_VERSION` (padrão `v0019`). A captura é registrada
+topologia e `ANALYSIS_PROMPT_VERSION` (padrão `v0020`). A captura é registrada
 mesmo quando Open Food Facts confirma que o EAN não existe. Erros transitórios
 da fonte são propagados.

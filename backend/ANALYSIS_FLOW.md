@@ -11,7 +11,7 @@
 3. **Verificação de cache**: o `NutritionWorkflowService` calcula a chave SHA-256 (`build_analysis_cache_key`) incluindo `analysis_flow_version` (`multiagent-v1`), `user_id`, `product` (incluindo `food_safety`), `profile`, `provider`, `model`, `prompt_version` e a topologia da árvore de agentes (`get_tree_topology()`).
    - Um lock em memória por chave evita processamento simultâneo duplicado no mesmo processo.
    - A chave única no PostgreSQL impede linhas de análise duplicadas entre processos; o lock em memória não é uma garantia distribuída contra chamadas externas duplicadas.
-   - A árvore completa gera uma chave diferente da raiz sem filhos. A versão padrão do prompt é `v0019`; alterações dos prompts com a mesma árvore exigem atualizar `ANALYSIS_PROMPT_VERSION`. As linhas antigas continuam disponíveis para histórico.
+   - A árvore completa gera uma chave diferente da raiz sem filhos. A versão padrão do prompt é `v0020`; alterações dos prompts com a mesma árvore exigem atualizar `ANALYSIS_PROMPT_VERSION`. As linhas antigas continuam disponíveis para histórico.
 4. **Árvore hierárquica de agentes (`OrchestratorAgent`)**:
    - Em caso de *cache miss*, o fluxo aciona o `OrchestratorAgent` (nó raiz da árvore de agentes).
    - No serviço padrão com Gemini, nutrição, composição e personalização executam em paralelo via `ThreadPoolExecutor`. O crítico recebe os três relatórios e revisa seus achados à luz do contexto. A raiz recebe a revisão do crítico para a síntese.
