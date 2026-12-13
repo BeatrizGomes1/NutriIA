@@ -84,10 +84,10 @@ def test_nutrition_service_delegates_not_recommended_with_conflicts_without_over
     assert len(result.conflicts) == 1
     assert result.conflicts[0].term == "amendoim"
     assert result.conflicts[0].category == "allergy"
-    assert result.reasons == ["Presença de amendoim na lista de ingredientes."]
+    assert result.reasons == [result.conflicts[0].evidence]
 
 
-def test_nutrition_service_preserves_orchestrator_recommended_without_deterministic_override():
+def test_nutrition_service_guardrails_override_unsafe_orchestrator_recommendation():
     def custom_llm(_prompt: str, _system_instruction: str | None = None) -> str:
         return json.dumps(
             {
@@ -107,15 +107,14 @@ def test_nutrition_service_preserves_orchestrator_recommended_without_determinis
         max_retries=0,
     )
     service = NutritionService(orchestrator=orchestrator)
-    # Even with a declared allergy matching text, NutritionService does not apply deterministic overrides.
     product = Product(name="Bebida Láctea", ingredients_text="leite integral")
     profile = UserProfile(goal=DietaryGoal.MUSCLE_GAIN, allergies=["leite"])
 
     result = service.analyze(product, profile)
 
-    assert result.status == AnalysisStatus.RECOMMENDED
-    assert result.conflicts == []
-    assert result.summary == "Aprovado pelo agente orquestrador."
+    assert result.status == AnalysisStatus.NOT_RECOMMENDED
+    assert result.conflicts[0].category == "allergy"
+    assert result.conflicts[0].source_excerpt == "leite integral"
 
 
 def test_nutrition_service_with_mock_orchestrator_handles_allergy_and_safe_products():
@@ -134,8 +133,9 @@ def test_nutrition_service_with_mock_orchestrator_handles_allergy_and_safe_produ
         Product(name="Arroz Branco", ingredients_text="Arroz polido"),
         UserProfile(allergies=["leite"]),
     )
-    assert safe_result.status == AnalysisStatus.RECOMMENDED
+    assert safe_result.status == AnalysisStatus.ATTENTION
     assert safe_result.conflicts == []
+    assert "não garante" in safe_result.summary
     assert safe_result.provider == "mock"
 
 
