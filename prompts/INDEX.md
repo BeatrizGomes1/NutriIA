@@ -18,3 +18,4 @@
 | [v0014](v0014-multiagent-orchestrator-architecture/) | Arquitetura multiagente hierárquica com agente orquestrador | Implementado |
 | [v0015](v0015-nutrition-agent/) | Agente especialista em tabela nutricional | Implementado; testes offline validados |
 | [v0016](v0016-composition-agent/) | Agente especialista em composição de alimentos | Implementado; testes offline validados |
+| [v0017](v0017-personalization-agent/) | Agente especialista em personalização alimentar | Implementado; testes offline validados |
