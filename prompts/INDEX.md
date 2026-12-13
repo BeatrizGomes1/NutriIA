@@ -17,3 +17,4 @@
 | [v0013](v0013-deterministic-nutrition-and-capture-flow/) | Deterministic nutrition and reliable capture results | Validated: 324 tests; Prisma diff 0; debug APK built |
 | [v0014](v0014-multiagent-orchestrator-architecture/) | Arquitetura multiagente hierárquica com agente orquestrador | Implementado |
 | [v0015](v0015-nutrition-agent/) | Agente especialista em tabela nutricional | Implementado; testes offline validados |
+| [v0016](v0016-composition-agent/) | Agente especialista em composição de alimentos | Implementado; testes offline validados |
