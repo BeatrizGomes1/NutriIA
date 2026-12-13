@@ -2,9 +2,14 @@ package com.uece.nutriia.ui.cadastro
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.ImageView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -47,11 +52,8 @@ class OnboardingActivity : AppCompatActivity() {
         binding = ActivityOnboardingBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        binding.spFaixaEtaria.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            FAIXAS_ETARIAS
-        )
+        configurarSpinnerFaixaEtaria()
+
         binding.opcaoEmagrecimento.setOnClickListener { selecionarObjetivo(Objetivo.PERDA_DE_PESO) }
         binding.opcaoGanhoMassa.setOnClickListener { selecionarObjetivo(Objetivo.GANHO_DE_MASSA) }
         binding.btnContinuar.setOnClickListener {
@@ -78,6 +80,44 @@ class OnboardingActivity : AppCompatActivity() {
             montarChips(emptyList(), emptyList())
             selecionarObjetivo(Objetivo.PERDA_DE_PESO)
             mostrarEtapa(1)
+        }
+    }
+
+    private fun configurarSpinnerFaixaEtaria() {
+        val adapterFaixa = object : ArrayAdapter<String>(
+            this,
+            R.layout.item_spinner_selecionado,
+            FAIXAS_ETARIAS
+        ) {
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = convertView ?: layoutInflater.inflate(R.layout.item_dropdown_faixa, parent, false)
+                val tvTexto = view.findViewById<TextView>(R.id.tvItemFaixa)
+                val ivCheck = view.findViewById<ImageView>(R.id.ivCheckFaixa)
+                val selecionado = position == binding.spFaixaEtaria.selectedItemPosition
+
+                tvTexto.text = getItem(position)
+                if (selecionado) {
+                    view.setBackgroundResource(R.color.green_soft)
+                    tvTexto.setTextColor(getColor(R.color.green_dark))
+                    tvTexto.setTypeface(null, Typeface.BOLD)
+                    ivCheck.visibility = View.VISIBLE
+                } else {
+                    view.setBackgroundColor(Color.TRANSPARENT)
+                    tvTexto.setTextColor(getColor(R.color.text_primary))
+                    tvTexto.setTypeface(null, Typeface.NORMAL)
+                    ivCheck.visibility = View.GONE
+                }
+                return view
+            }
+        }
+
+        binding.spFaixaEtaria.apply {
+            adapter = adapterFaixa
+            setPopupBackgroundResource(R.drawable.bg_card)
+            post {
+                dropDownWidth = width
+                dropDownVerticalOffset = height + (6 * resources.displayMetrics.density).toInt()
+            }
         }
     }
 
