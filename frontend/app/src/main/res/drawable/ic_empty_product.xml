@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Tampa da embalagem -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M7.5,3.5H13.5V6H7.5Z"
+        android:strokeColor="#648B73"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.6" />
+
+    <!-- Corpo da embalagem / potinho -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M11.5,19.5H6.5C5.67,19.5 5,18.83 5,18V8.5C5,7.4 5.9,6.5 7,6.5H14C15.1,6.5 16,7.4 16,8.5V10.5"
+        android:strokeColor="#648B73"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.6" />
+
+    <!-- Detalhe do rótulo na embalagem -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M5,11H11.5M5,15H10.5"
+        android:strokeColor="#648B73"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.4" />
+
+    <!-- Lupa no canto inferior direito -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M15.5,15.5m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0"
+        android:strokeColor="#648B73"
+        android:strokeWidth="1.6" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M18,18L20.5,20.5"
+        android:strokeColor="#648B73"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8" />
+</vector>

@@ -139,12 +139,18 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="20dp"
-                android:background="?attr/selectableItemBackground"
-                android:padding="8dp"
+                android:background="@drawable/bg_logout_button"
+                android:drawablePadding="8dp"
+                android:gravity="center_vertical"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
                 android:text="@string/logout"
                 android:textColor="@color/danger"
                 android:textSize="14sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                app:drawableStartCompat="@drawable/ic_logout" />
 
             <View
                 android:layout_width="match_parent"

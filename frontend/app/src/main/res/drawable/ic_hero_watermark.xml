@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="150dp"
+    android:viewportWidth="180"
+    android:viewportHeight="150">
+
+    <!-- Curvas sutis decorativas ao fundo -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M20,140 C60,70 110,40 175,30"
+        android:strokeColor="#14FFFFFF"
+        android:strokeWidth="2" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M50,150 C90,95 130,75 180,68"
+        android:strokeColor="#14FFFFFF"
+        android:strokeWidth="2" />
+
+    <!-- Grupo inclinado do visor com código de barras -->
+    <group
+        android:pivotX="125"
+        android:pivotY="105"
+        android:rotation="-14">
+
+        <!-- Cantos do visor -->
+        <path
+            android:fillColor="@android:color/transparent"
+            android:pathData="M65,78 V62 C65,55 70,50 77,50 H93 M145,50 H161 C168,50 173,55 173,62 V78 M173,122 V138 C173,145 168,150 161,150 H145 M93,150 H77 C70,150 65,145 65,138 V122"
+            android:strokeColor="#1FFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="5" />
+
+        <!-- Barras do código de barras -->
+        <path
+            android:fillColor="#1FFFFFFF"
+            android:pathData="M84,68 H92 V132 H84 Z
+                              M98,68 H103 V132 H98 Z
+                              M110,68 H120 V132 H110 Z
+                              M126,68 H131 V132 H126 Z
+                              M137,68 H145 V132 H137 Z
+                              M151,68 H155 V132 H151 Z" />
+    </group>
+</vector>

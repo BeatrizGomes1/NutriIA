@@ -70,7 +70,7 @@
     <string name="status_not_found">Produto não encontrado</string>
     <string name="enter">Entrar</string>
     <string name="entering">Entrando…</string>
-    <string name="no_analyses_yet">Você ainda não analisou nenhum produto.</string>
+    <string name="no_analyses_yet">Nenhuma análise ainda.</string>
     <string name="no_results_filter">Nenhum produto encontrado com esse filtro.</string>
     <string name="history_load_error">Não foi possível carregar o histórico.\nToque para tentar novamente.</string>
     <string name="type_ean_title">Digitar código de barras</string>
