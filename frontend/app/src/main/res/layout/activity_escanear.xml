@@ -142,6 +142,16 @@
                     app:icon="@drawable/ic_camera" />
             </LinearLayout>
 
+            <!-- Alternativa quando o usuário não tem ou não quer usar a câmera -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/txtSemCamera"
+                style="@style/Widget.NutriIA.Button.Primary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="@string/no_camera_access" />
+
+            <!-- Mensagem informativa no final da página -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -165,29 +175,6 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
             </LinearLayout>
-
-            <!-- Foto do rótulo: para produtos sem código de barras ou não encontrados. -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnFotografarRotulo"
-                style="@style/Widget.NutriIA.Button.Primary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:text="@string/photo_label"
-                app:icon="@drawable/ic_camera" />
-
-            <TextView
-                android:id="@+id/txtSemCamera"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:padding="8dp"
-                android:text="@string/no_camera_access"
-                android:textColor="@color/green_primary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

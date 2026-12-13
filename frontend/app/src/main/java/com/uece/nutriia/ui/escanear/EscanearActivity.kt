@@ -5,16 +5,19 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatButton
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.uece.nutriia.R
 import com.uece.nutriia.databinding.ActivityEscanearBinding
 import com.uece.nutriia.ui.analise.AnaliseAndamentoActivity
@@ -62,7 +65,6 @@ class EscanearActivity : AppCompatActivity() {
 
         binding.btnFlash.setOnClickListener { alternarFlash() }
         binding.btnUsarCamera.setOnClickListener { usarCamera() }
-        binding.btnFotografarRotulo.setOnClickListener { fotografarRotulo() }
         binding.txtSemCamera.setOnClickListener { mostrarOpcoesSemCamera() }
 
         // Se a permissão já foi dada antes, a câmera abre direto.
@@ -123,36 +125,10 @@ class EscanearActivity : AppCompatActivity() {
         Toast.makeText(this, mensagem, Toast.LENGTH_SHORT).show()
     }
 
-    private fun fotografarRotulo() {
-        val atual = leitor
-        if (atual == null || !atual.ativo) {
-            // Liga a câmera primeiro; o usuário enquadra o rótulo e toca de novo.
-            usarCamera()
-            if (temPermissaoCamera()) {
-                Toast.makeText(this, R.string.photo_label_camera_on, Toast.LENGTH_LONG).show()
-            }
-            return
-        }
-        binding.btnFotografarRotulo.isEnabled = false
-        atual.tirarFoto(
-            aoCapturar = { bitmap, rotacao ->
-                prepararFoto { PreparadorFoto.deBitmap(this, bitmap, rotacao) }
-            },
-            aoFalhar = {
-                binding.btnFotografarRotulo.isEnabled = true
-                Toast.makeText(this, R.string.photo_failed, Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
-
     // Reduz e salva a foto fora da thread principal e abre a análise.
     private fun prepararFoto(preparar: () -> File) {
-        binding.btnFotografarRotulo.isEnabled = false
-        binding.btnFotografarRotulo.setText(R.string.photo_preparing)
         lifecycleScope.launch {
             val foto = runCatching { withContext(Dispatchers.IO) { preparar() } }.getOrNull()
-            binding.btnFotografarRotulo.isEnabled = true
-            binding.btnFotografarRotulo.setText(R.string.photo_label)
             if (foto == null) {
                 leitor?.retomar()
                 Toast.makeText(this@EscanearActivity, R.string.photo_invalid, Toast.LENGTH_SHORT).show()
@@ -163,31 +139,47 @@ class EscanearActivity : AppCompatActivity() {
     }
 
     private fun mostrarOpcoesSemCamera() {
-        val opcoes = arrayOf(getString(R.string.no_camera_type_ean), getString(R.string.no_camera_pick_photo))
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.no_camera_title)
-            .setItems(opcoes) { _, escolha ->
-                when (escolha) {
-                    0 -> pedirEanDigitado()
-                    else -> escolherFoto.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                }
-            }
-            .show()
+        val dialog = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.bottom_sheet_sem_camera, null)
+        dialog.setContentView(view)
+
+        // Garante que os cantos arredondados superiores fiquem transparentes nos lados.
+        (view.parent as? View)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+
+        view.findViewById<View>(R.id.btnOpcaoDigitarCodigo).setOnClickListener {
+            dialog.dismiss()
+            pedirEanDigitado()
+        }
+
+        view.findViewById<View>(R.id.btnOpcaoGaleria).setOnClickListener {
+            dialog.dismiss()
+            escolherFoto.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }
+
+        view.findViewById<TextView>(R.id.btnCancelarSheet).setOnClickListener {
+            dialog.dismiss()
+        }
+
+        dialog.show()
     }
 
     private fun pedirEanDigitado() {
-        val conteudo = layoutInflater.inflate(R.layout.dialog_digitar_ean, null)
-        val edtEan = conteudo.findViewById<EditText>(R.id.edtEan)
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.type_ean_title)
-            .setView(conteudo)
-            .setPositiveButton(R.string.analyze, null)
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-        // Valida antes de fechar o diálogo.
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        val dialog = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.bottom_sheet_digitar_codigo, null)
+        dialog.setContentView(view)
+
+        (view.parent as? View)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+
+        // Faz o BottomSheet subir automaticamente junto com o teclado numérico.
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+
+        val edtEan = view.findViewById<EditText>(R.id.etCodigoBarras)
+        val btnCancelar = view.findViewById<AppCompatButton>(R.id.btnCancelarCodigo)
+        val btnAnalisar = view.findViewById<AppCompatButton>(R.id.btnAnalisarCodigo)
+
+        fun validarEAnalisar() {
             val ean = edtEan.text.toString().trim()
             if (!EAN_VALIDO.matches(ean)) {
                 edtEan.error = getString(R.string.invalid_ean)
@@ -196,6 +188,22 @@ class EscanearActivity : AppCompatActivity() {
                 analisar(ean)
             }
         }
+
+        btnCancelar.setOnClickListener { dialog.dismiss() }
+        btnAnalisar.setOnClickListener { validarEAnalisar() }
+
+        // Permite confirmar direto pelo botão "Concluído" do teclado.
+        edtEan.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                validarEAnalisar()
+                true
+            } else {
+                false
+            }
+        }
+
+        dialog.show()
+        edtEan.requestFocus()
     }
 
     private fun analisar(ean: String) = AnaliseAndamentoActivity.abrir(this, ean)
