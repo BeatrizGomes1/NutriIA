@@ -181,14 +181,17 @@
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:background="@drawable/bg_thumb_mint"
-                        android:padding="10dp"
+                        android:contentDescription="@null"
+                        android:padding="11dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/ic_empty_product" />
+                        android:src="@drawable/ic_empty_product"
+                        app:tint="@color/green_primary" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="12dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -201,6 +204,7 @@
                             android:maxLines="1"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
+                            android:textStyle="bold"
                             tools:text="Iogurte sabor Morango" />
 
                         <TextView
@@ -208,25 +212,36 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:textColor="@color/text_secondary"
-                            android:textSize="13sp"
+                            android:textSize="12.5sp"
                             tools:text="Verde Campo · hoje" />
+
+                        <TextView
+                            android:id="@+id/txtUltimaStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="7dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:paddingStart="10dp"
+                            android:paddingTop="3dp"
+                            android:paddingEnd="10dp"
+                            android:paddingBottom="3dp"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold"
+                            tools:text="Não recomendado"
+                            tools:textColor="@color/danger" />
                     </LinearLayout>
 
-                    <TextView
-                        android:id="@+id/txtUltimaStatus"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:gravity="end"
-                        android:maxWidth="92dp"
-                        android:maxLines="2"
-                        android:textAlignment="viewEnd"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        tools:text="Não recomendado"
-                        tools:textColor="@color/danger" />
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="@null"
+                        android:rotation="270"
+                        android:src="@drawable/ic_chevron_down"
+                        app:tint="@color/text_muted" />
                 </LinearLayout>
             </LinearLayout>
 

@@ -1,9 +1,12 @@
 package com.uece.nutriia.ui.analise
 
+import android.animation.ObjectAnimator
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -16,6 +19,7 @@ import com.uece.nutriia.databinding.ActivityAnaliseAndamentoBinding
 import com.uece.nutriia.databinding.ItemEtapaAnaliseBinding
 import com.uece.nutriia.ui.common.BottomNavigationBinder
 import com.uece.nutriia.ui.common.BottomTab
+import com.uece.nutriia.ui.common.HistoricoOcultoStore
 import com.uece.nutriia.ui.common.ScreenInsets
 import com.uece.nutriia.ui.common.exigirSessao
 import com.uece.nutriia.ui.common.mostrarErro
@@ -26,18 +30,20 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
 
-/**
- * Envia o EAN (POST /profiles/{id}/captures/ean) ou a foto do rótulo
- * (POST /profiles/{id}/captures/label-photo) e mostra o progresso.
- * O backend responde tudo de uma vez (não há status intermediário), então as
- * etapas avançam por tempo e a última só conclui quando a resposta chega.
- */
 class AnaliseAndamentoActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityAnaliseAndamentoBinding
     private val repository = AnaliseRepository()
     private var resultado: Analise? = null
     private var resultadoAberto = false
+
+    private enum class EstadoEtapa { PENDENTE, EM_ANDAMENTO, CONCLUIDA }
+
+    private data class InfoEtapa(
+        val tituloRes: Int,
+        val subtitulo: String,
+        val progressoAlvo: Int
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,23 +56,47 @@ class AnaliseAndamentoActivity : AppCompatActivity() {
         BottomNavigationBinder.bind(this, binding.bottomNav, BottomTab.ESCANEAR)
 
         val etapas = listOf(binding.etapa1, binding.etapa2, binding.etapa3, binding.etapa4)
-        val textos = listOf(
-            R.string.analysis_step_extract, R.string.analysis_step_hidden,
-            R.string.analysis_step_compare, R.string.analysis_step_goal
+        val infos = listOf(
+            InfoEtapa(
+                R.string.analysis_step_extract,
+                "Texto e código de barras decodificados",
+                25
+            ),
+            InfoEtapa(
+                R.string.analysis_step_hidden,
+                "Aditivos e componentes analisados",
+                50
+            ),
+            InfoEtapa(
+                R.string.analysis_step_compare,
+                "Verificando restrições cadastradas",
+                75
+            ),
+            InfoEtapa(
+                R.string.analysis_step_goal,
+                "Perfil nutricional personalizado",
+                92
+            )
         )
-        etapas.zip(textos).forEach { (etapa, texto) -> marcarEtapa(etapa, texto, concluida = false) }
 
-        binding.btnVerResultado.setOnClickListener { abrirResultado() }
+        etapas.forEachIndexed { idx, etapa ->
+            val ultima = idx == etapas.lastIndex
+            val estadoInicial = if (idx == 0) EstadoEtapa.EM_ANDAMENTO else EstadoEtapa.PENDENTE
+            atualizarEtapa(etapa, infos[idx], estadoInicial, ultima)
+        }
+        animarProgresso(infos[0].progressoAlvo)
+
+        binding.txtAnaliseConcluida.setOnClickListener { abrirResultado() }
 
         val ean = intent.getStringExtra(EXTRA_EAN)
         val foto = intent.getStringExtra(EXTRA_FOTO)?.let(::File)
         val tentativaId = savedInstanceState?.getString("tentativa_id")
             ?: intent.getStringExtra("tentativa_id") ?: UUID.randomUUID().toString()
         intent.putExtra("tentativa_id", tentativaId)
+
         lifecycleScope.launch {
             val chamada = async {
                 if (foto != null) {
-                    // A foto temporária não é mais necessária depois do envio.
                     repository.analisarFotoRotulo(foto, tentativaId).also { foto.delete() }
                 } else {
                     repository.analisarEan(ean.orEmpty(), tentativaId)
@@ -77,15 +107,25 @@ class AnaliseAndamentoActivity : AppCompatActivity() {
             for (i in 0 until etapas.lastIndex) {
                 delay(TEMPO_ETAPA_MS)
                 if (chamada.isCompleted && chamada.await() is ApiResult.Erro) break
-                marcarEtapa(etapas[i], textos[i], concluida = true)
+
+                atualizarEtapa(etapas[i], infos[i], EstadoEtapa.CONCLUIDA, ultima = false)
+                val proximo = i + 1
+                atualizarEtapa(etapas[proximo], infos[proximo], EstadoEtapa.EM_ANDAMENTO, proximo == etapas.lastIndex)
+                animarProgresso(infos[proximo].progressoAlvo)
             }
 
             when (val resposta = chamada.await()) {
                 is ApiResult.Sucesso -> {
-                    etapas.zip(textos).forEach { (etapa, texto) -> marcarEtapa(etapa, texto, concluida = true) }
-                    resultado = ResultadoActivity.paraAnalise(this@AnaliseAndamentoActivity, resposta.dados, ean)
+                    etapas.forEachIndexed { idx, etapa ->
+                        atualizarEtapa(etapa, infos[idx], EstadoEtapa.CONCLUIDA, idx == etapas.lastIndex)
+                    }
+                    animarProgresso(100)
+                    marcarCardConcluido()
+                    val analiseGerada = ResultadoActivity.paraAnalise(this@AnaliseAndamentoActivity, resposta.dados, ean)
+                    HistoricoOcultoStore.restaurar(this@AnaliseAndamentoActivity, analiseGerada)
+                    resultado = analiseGerada
                     if (resposta.dados.processamento == "pending") return@launch
-                    binding.btnVerResultado.visibility = View.VISIBLE
+                    binding.txtAnaliseConcluida.visibility = View.VISIBLE
                     delay(TEMPO_ETAPA_MS)
                     abrirResultado()
                 }
@@ -94,6 +134,56 @@ class AnaliseAndamentoActivity : AppCompatActivity() {
                     finish()
                 }
             }
+        }
+    }
+
+    private fun marcarCardConcluido() {
+        binding.spinnerCard.visibility = View.GONE
+        binding.iconeCardConcluido.visibility = View.VISIBLE
+        binding.badgeStatusIa.text = "Concluído"
+    }
+
+    private fun atualizarEtapa(
+        etapa: ItemEtapaAnaliseBinding,
+        info: InfoEtapa,
+        estado: EstadoEtapa,
+        ultima: Boolean
+    ) {
+        etapa.texto.setText(info.tituloRes)
+        etapa.subtexto.text = info.subtitulo
+        etapa.linhaConectora.visibility = if (ultima) View.INVISIBLE else View.VISIBLE
+
+        when (estado) {
+            EstadoEtapa.CONCLUIDA -> {
+                etapa.icone.setImageResource(R.drawable.ic_check_circle)
+                etapa.texto.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+                etapa.texto.paint.isFakeBoldText = true
+                etapa.subtexto.alpha = 1.0f
+                etapa.linhaConectora.setBackgroundColor(ContextCompat.getColor(this, R.color.green_primary))
+            }
+            EstadoEtapa.EM_ANDAMENTO -> {
+                etapa.icone.setImageResource(R.drawable.ic_circle_active)
+                etapa.texto.setTextColor(ContextCompat.getColor(this, R.color.green_primary))
+                etapa.texto.paint.isFakeBoldText = true
+                etapa.subtexto.alpha = 1.0f
+                etapa.linhaConectora.setBackgroundColor(Color.parseColor("#D2DFD9"))
+            }
+            EstadoEtapa.PENDENTE -> {
+                etapa.icone.setImageResource(R.drawable.ic_circle_outline)
+                etapa.texto.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+                etapa.texto.paint.isFakeBoldText = false
+                etapa.subtexto.alpha = 0.65f
+                etapa.linhaConectora.setBackgroundColor(Color.parseColor("#D2DFD9"))
+            }
+        }
+        etapa.texto.invalidate()
+    }
+
+    private fun animarProgresso(alvo: Int) {
+        ObjectAnimator.ofInt(binding.progressAnalise, "progress", binding.progressAnalise.progress, alvo).apply {
+            duration = 450L
+            interpolator = DecelerateInterpolator()
+            start()
         }
     }
 
@@ -110,16 +200,6 @@ class AnaliseAndamentoActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    private fun marcarEtapa(etapa: ItemEtapaAnaliseBinding, texto: Int, concluida: Boolean) {
-        etapa.texto.setText(texto)
-        etapa.icone.setImageResource(if (concluida) R.drawable.ic_check_circle else R.drawable.ic_circle_outline)
-        etapa.texto.setTextColor(
-            ContextCompat.getColor(this, if (concluida) R.color.text_primary else R.color.text_secondary)
-        )
-        etapa.texto.paint.isFakeBoldText = concluida
-        etapa.texto.invalidate()
-    }
-
     companion object {
         private const val EXTRA_EAN = "ean"
         private const val EXTRA_FOTO = "foto"
@@ -131,7 +211,6 @@ class AnaliseAndamentoActivity : AppCompatActivity() {
             })
         }
 
-        /** [foto] é um JPEG já preparado por [com.uece.nutriia.ui.escanear.PreparadorFoto]. */
         fun abrirComFoto(context: Context, foto: File) {
             context.startActivity(Intent(context, AnaliseAndamentoActivity::class.java).apply {
                 putExtra(EXTRA_FOTO, foto.absolutePath)
