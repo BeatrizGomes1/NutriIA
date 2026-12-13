@@ -141,7 +141,7 @@
     <string name="restrictions_eyebrow">MINHAS RESTRIÇÕES</string>
     <string name="restrictions_title">Ingredientes que evito</string>
     <string name="restrictions_subtitle">Essas escolhas personalizam suas análises.</string>
-    <string name="search_ingredient">Pesquisar ingrediente</string>
+    <string name="search_ingredient">Pesquisar ou adicionar restrição...</string>
     <string name="selected">Selecionados</string>
     <string name="suggestions">Sugestões</string>
     <plurals name="items_count">

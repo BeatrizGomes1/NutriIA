@@ -5,9 +5,11 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.ImageView
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.chip.ChipGroup
 import com.uece.nutriia.R
 import com.uece.nutriia.data.model.PerfilResponse
 import com.uece.nutriia.data.remote.ApiResult
@@ -19,6 +21,7 @@ import com.uece.nutriia.ui.common.ScreenInsets
 import com.uece.nutriia.ui.common.adicionarChip
 import com.uece.nutriia.ui.common.exigirSessao
 import com.uece.nutriia.ui.common.mostrarErro
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** "Ingredientes que evito": edita avoided_ingredients do perfil via PUT /profiles/{id}. */
@@ -39,6 +42,11 @@ class RestricoesActivity : AppCompatActivity() {
         ScreenInsets.apply(binding.root, binding.bottomNav.root)
         BottomNavigationBinder.bind(this, binding.bottomNav, BottomTab.RESTRICOES)
 
+        configurarSanfona(binding.headerAlergias, binding.grupoAlergias, binding.iconSetaAlergias)
+        configurarSanfona(binding.headerIntolerancias, binding.grupoIntolerancias, binding.iconSetaIntolerancias)
+        configurarSanfona(binding.headerAditivos, binding.grupoAditivos, binding.iconSetaAditivos)
+        configurarSanfona(binding.headerEstimulantesDoces, binding.grupoEstimulantesDoces, binding.iconSetaEstimulantesDoces)
+
         binding.edtBuscar.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -53,6 +61,21 @@ class RestricoesActivity : AppCompatActivity() {
             } else {
                 false
             }
+        }
+    }
+
+    private fun configurarSanfona(header: View, grupo: ChipGroup, seta: ImageView) {
+        header.setOnClickListener {
+            val expandido = grupo.visibility == View.VISIBLE
+            grupo.visibility = if (expandido) View.GONE else View.VISIBLE
+            seta.animate().rotation(if (expandido) 0f else 180f).setDuration(180).start()
+        }
+    }
+
+    private fun expandirSeBuscando(busca: String, grupo: ChipGroup, seta: ImageView) {
+        if (busca.isNotEmpty() && grupo.visibility != View.VISIBLE) {
+            grupo.visibility = View.VISIBLE
+            seta.rotation = 180f
         }
     }
 
@@ -98,32 +121,57 @@ class RestricoesActivity : AppCompatActivity() {
 
     private fun mostrarSugestoes() {
         val busca = binding.edtBuscar.text.toString().trim()
-        val disponiveis = SUGESTOES
+
+        expandirSeBuscando(busca, binding.grupoAlergias, binding.iconSetaAlergias)
+        expandirSeBuscando(busca, binding.grupoIntolerancias, binding.iconSetaIntolerancias)
+        expandirSeBuscando(busca, binding.grupoAditivos, binding.iconSetaAditivos)
+        expandirSeBuscando(busca, binding.grupoEstimulantesDoces, binding.iconSetaEstimulantesDoces)
+
+        preencherGrupo(binding.grupoAlergias, ALERGIAS_COMUNS, busca)
+        preencherGrupo(binding.grupoIntolerancias, INTOLERANCIAS, busca)
+        preencherGrupo(binding.grupoAditivos, ADITIVOS, busca)
+        preencherGrupo(binding.grupoEstimulantesDoces, ESTIMULANTES_E_DOCES, busca)
+
+        // Termo livre que não está nas sugestões.
+        binding.grupoSugestoes.removeAllViews()
+        val todasSugestoes = ALERGIAS_COMUNS + INTOLERANCIAS + ADITIVOS + ESTIMULANTES_E_DOCES
+        val jaExiste = (todasSugestoes + selecionados).any { it.equals(busca, ignoreCase = true) }
+        if (busca.isNotEmpty() && !jaExiste) {
+            val termoFormatado = formatarTermo(busca)
+            binding.grupoSugestoes.adicionarChip(getString(R.string.add_term, termoFormatado), marcavel = false) {
+                setChipBackgroundColorResource(R.color.green_soft)
+                setTextColor(getColor(R.color.green_dark))
+                setOnClickListener { adicionar(termoFormatado) }
+            }
+        }
+    }
+
+    private fun preencherGrupo(grupo: ChipGroup, lista: List<String>, busca: String) {
+        val disponiveis = lista
             .filter { s -> selecionados.none { it.equals(s, ignoreCase = true) } }
             .filter { busca.isEmpty() || it.contains(busca, ignoreCase = true) }
 
-        binding.grupoSugestoes.removeAllViews()
+        grupo.removeAllViews()
         disponiveis.forEach { sugestao ->
-            binding.grupoSugestoes.adicionarChip(sugestao, marcavel = false) {
+            grupo.adicionarChip(sugestao, marcavel = false) {
                 setCloseIconResource(R.drawable.ic_add)
                 isCloseIconVisible = true
                 setOnClickListener { adicionar(sugestao) }
                 setOnCloseIconClickListener { adicionar(sugestao) }
             }
         }
-        // Termo livre que não está nas sugestões.
-        val jaExiste = (SUGESTOES + selecionados).any { it.equals(busca, ignoreCase = true) }
-        if (busca.isNotEmpty() && !jaExiste) {
-            binding.grupoSugestoes.adicionarChip(getString(R.string.add_term, busca), marcavel = false) {
-                setOnClickListener { adicionar(busca) }
-            }
-        }
+    }
+
+    private fun formatarTermo(texto: String): String {
+        val limpo = texto.trim().lowercase(LOCALE_PT_BR)
+        return limpo.replaceFirstChar { it.titlecase(LOCALE_PT_BR) }
     }
 
     private fun adicionar(termo: String) {
-        if (selecionados.any { it.equals(termo, ignoreCase = true) }) return
+        val formatado = formatarTermo(termo)
+        if (formatado.isEmpty() || selecionados.any { it.equals(formatado, ignoreCase = true) }) return
         binding.edtBuscar.setText("")
-        salvar(selecionados + termo)
+        salvar(selecionados + formatado)
     }
 
     private fun remover(termo: String) = salvar(selecionados - termo)
@@ -149,9 +197,19 @@ class RestricoesActivity : AppCompatActivity() {
     }
 
     private companion object {
-        val SUGESTOES = listOf(
-            "Amendoim", "Lactose", "Cafeína", "Açúcar", "Soja", "Glúten",
-            "Ovos", "Peixe", "Castanha", "Sulfitos", "Tartrazina", "Leite"
+        val LOCALE_PT_BR: Locale = Locale.forLanguageTag("pt-BR")
+
+        val ALERGIAS_COMUNS = listOf(
+            "Amendoim", "Castanha", "Ovos", "Peixe", "Leite", "Soja"
+        )
+        val INTOLERANCIAS = listOf(
+            "Lactose", "Frutose", "Glúten"
+        )
+        val ADITIVOS = listOf(
+            "Sulfitos", "Tartrazina", "Aspartame", "Corantes"
+        )
+        val ESTIMULANTES_E_DOCES = listOf(
+            "Cafeína", "Açúcar", "Adoçantes"
         )
     }
 }
