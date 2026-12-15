@@ -36,6 +36,7 @@ from app.services.database_service import (
 from app.services.nutrition_service import NutritionService
 from app.services.analysis_lock import analysis_lock
 from app.services.open_food_facts import OpenFoodFactsClient, ProductNotFoundError
+from app.services.deterministic_guardrails import GUARDRAILS_VERSION
 
 
 @dataclass
@@ -61,6 +62,7 @@ def build_analysis_cache_key(
 ) -> str:
     payload = {
         "analysis_flow_version": get_settings().analysis_flow_version,
+        "deterministic_guardrails_version": GUARDRAILS_VERSION,
         "nutrition_schema_version": 2,
         "agent_topology": agent_topology or {},
         "user_id": str(user_id),

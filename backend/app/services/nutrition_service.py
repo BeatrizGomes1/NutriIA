@@ -16,6 +16,7 @@ from .analysis_provider import (
     MockAnalysisProvider,
     parse_provider_result,
 )
+from .deterministic_guardrails import apply_deterministic_guardrails
 
 
 def build_analysis_provider(provider_name: str | None = None) -> AnalysisProvider:
@@ -80,10 +81,12 @@ class NutritionService:
     def analyze(self, product: Product, profile: UserProfile) -> AnalysisResult:
         context = self.prepare(product, profile)
         if self.orchestrator is not None:
-            return self.orchestrator.analyze(context)
-        assert self.provider is not None
-        raw_response = self.provider(context)
-        return parse_provider_result(raw_response, self.provider_name, context)
+            result = self.orchestrator.analyze(context)
+        else:
+            assert self.provider is not None
+            raw_response = self.provider(context)
+            result = parse_provider_result(raw_response, self.provider_name, context)
+        return apply_deterministic_guardrails(result, context)
 
 
 def analyze_product(
