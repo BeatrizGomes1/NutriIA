@@ -11,19 +11,35 @@
 3. **Verificação de cache**: o `NutritionWorkflowService` calcula a chave SHA-256 (`build_analysis_cache_key`) incluindo `analysis_flow_version` (`multiagent-v1`), `user_id`, `product` (incluindo `food_safety`), `profile`, `provider`, `model`, `prompt_version` e a topologia da árvore de agentes (`get_tree_topology()`).
    - Um lock em memória por chave evita processamento simultâneo duplicado no mesmo processo.
    - A chave única no PostgreSQL impede linhas de análise duplicadas entre processos; o lock em memória não é uma garantia distribuída contra chamadas externas duplicadas.
+   - A árvore completa gera uma chave diferente da raiz sem filhos. A versão padrão do prompt é `v0020`; alterações dos prompts com a mesma árvore exigem atualizar `ANALYSIS_PROMPT_VERSION`. As linhas antigas continuam disponíveis para histórico.
 4. **Árvore hierárquica de agentes (`OrchestratorAgent`)**:
    - Em caso de *cache miss*, o fluxo aciona o `OrchestratorAgent` (nó raiz da árvore de agentes).
-   - Se houver agentes filhos especializados registrados (via `AgentRegistry` ou `add_child`), eles são executados em paralelo (`ThreadPoolExecutor`) antes do pai, produzindo `AgentReport`s agregados em `agent_input.child_reports`.
-   - Se não houver agentes filhos registrados, o `OrchestratorAgent` executa a análise diretamente via provedor configurado (Gemini ou `mock` em desenvolvimento/testes).
+   - No serviço padrão com Gemini, nutrição, composição e personalização executam em paralelo via `ThreadPoolExecutor`. O crítico recebe os três relatórios e revisa seus achados à luz do contexto. A raiz recebe a revisão do crítico para a síntese.
+   - Com `mock` ou com uma raiz explicitamente montada sem filhos, o orquestrador executa a análise diretamente.
 5. **Retry iterativo com feedback de erro**:
-   - Cada agente na árvore executa até `1 + max_retries` tentativas (configurado por `MULTIAGENT_MAX_RETRIES`, padrão `2`, e `MULTIAGENT_TIMEOUT_SECONDS`, padrão `30.0` s).
+   - Cada agente na árvore executa até `1 + max_retries` tentativas (`MULTIAGENT_MAX_RETRIES`, padrão `2`). O timeout de cada chamada Gemini vem de `MULTIAGENT_TIMEOUT_SECONDS` (padrão 30 s).
    - Quando uma tentativa falha (erro de execução, resposta inválida ou falha na validação estrutural), a descrição do erro é adicionada a `feedback_history` e enviada na tentativa seguinte para correção iterativa.
-   - Esgotadas as tentativas, é levantada `AgentExecutionError`.
-6. **Validação estrutural básica (`validator.py`)**:
-   - `validate_analysis_output` verifica apenas a integridade estrutural da saída (`status` válido em `AnalysisStatus`, `summary` não vazio, `reasons` com ao menos um item, `conflicts` compatíveis com `Conflict`, `evidence` como lista de strings e `disclaimer`), removendo cercas markdown quando necessário.
-   - A validação é **não invasiva**: não altera decisões semânticas, status ou justificativas produzidas pelo orquestrador.
+   - Retries do pai reutilizam os relatórios dos filhos. Esgotadas as tentativas, `AgentExecutionError` interrompe o fluxo, e a API devolve HTTP 502 genérico.
+6. **Validação estrutural**:
+   - A raiz desserializa o JSON e valida o schema com `AnalysisResult.model_validate()`. `BaseAgent._validate_report()` verifica o preenchimento estrutural do relatório. A revisão dos fatos é probabilística.
 7. **Persistência e resposta HTTP**:
    - O `AnalysisResult` validado é persistido no PostgreSQL (`database_service.py`), vinculado à captura (`product_captures`) e retornado pela API.
+
+## Ponto de integração dos guardrails
+
+Para análises novas, em `app/services/nutrition_workflow_service.py`,
+o ponto é em `NutritionWorkflowService.analyze_product()`, logo após
+`result = self.nutrition_service.analyze(product, profile)` e antes da
+transação que chama `persist_analysis(...)`. O resultado sintetizado e
+os objetos de domínio `product` e `profile` já estão disponíveis ali.
+
+A futura política precisa cobrir tanto o retorno de `_find_cached()`
+quanto a leitura após `IntegrityError` por escrita concorrente. Em ambos,
+o resultado recuperado deve atender à geração vigente da política ou ser
+revalidado antes de vincular a captura e retornar pela API. Incluir a
+versão da política em `ANALYSIS_FLOW_VERSION` permite separar as entradas
+antigas que não passaram pela validação. Isso preserva o histórico.
+A arquitetura multiagente, por si só, não garante segurança alimentar.
 
 ## Associação e compatibilidade
 
