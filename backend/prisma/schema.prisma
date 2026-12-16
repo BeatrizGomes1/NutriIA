@@ -70,6 +70,7 @@ model UserProfile {
   updated_at            DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
   product_captures      ProductCapture[]
   analysis_results      AnalysisResult[]
+  product_ratings       ProductRating[]
   refresh_sessions      RefreshSession[]
   password_reset_tokens PasswordResetToken[]
 
@@ -104,6 +105,7 @@ model Product {
   ean                      String?          @unique @db.VarChar(32)
   name                     String?          @db.VarChar(240)
   brand                    String?          @db.VarChar(160)
+  category                 String?          @db.VarChar(80)
   serving_information      Json?            @db.JsonB
   nutrition_table          Json?            @db.JsonB
   ingredients_raw          String?          @db.Text
@@ -114,10 +116,28 @@ model Product {
   updated_at               DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
   captures                 ProductCapture[]
   analysis_results         AnalysisResult[]
+  ratings                  ProductRating[]
 
   @@index([name, brand])
+  @@index([category])
   @@index([source_updated_at])
   @@map("products")
+}
+
+model ProductRating {
+  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String      @db.Uuid
+  product_id String      @db.Uuid
+  rating     Int         @db.SmallInt
+  recommends Boolean?
+  created_at DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at DateTime    @default(now()) @updatedAt @db.Timestamptz(6)
+  user       UserProfile @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  product    Product     @relation(fields: [product_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, product_id])
+  @@index([product_id])
+  @@map("product_ratings")
 }
 
 model AnalysisResult {

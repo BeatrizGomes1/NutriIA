@@ -85,6 +85,7 @@ def product_to_domain(record: ProductRecord) -> Product:
         id=str(record.id),
         name=record.name,
         brand=record.brand,
+        category=getattr(record, "category", None),
         ean=record.ean,
         source=ProductSource.EAN if record.ean else ProductSource.UNKNOWN,
         ingredients_text=record.ingredients_raw,
@@ -107,6 +108,7 @@ def product_values(product: Product, *, fetched_at: datetime | None = None) -> d
         "ean": product.ean,
         "name": product.name,
         "brand": product.brand,
+        "category": product.category,
         "serving_information": product.serving_information,
         "nutrition_table": (
             {"schema_version": 2, "values": nutrition, **({"food_safety": safety} if safety else {})}
