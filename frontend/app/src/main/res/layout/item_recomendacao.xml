@@ -54,7 +54,8 @@
         app:trackColor="@color/stroke"
         app:trackCornerRadius="3dp"
         app:trackThickness="5dp"
-        tools:progress="92" />
+        tools:progress="92"
+        app:trackStopIndicatorSize="0dp" />/>
 
     <TextView
         android:id="@+id/metricas"
@@ -69,7 +70,8 @@
         android:id="@+id/selos"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        app:chipSpacingHorizontal="6dp"
-        app:chipSpacingVertical="0dp" />
+        android:layout_marginTop="7dp"
+        app:chipSpacingHorizontal="8dp"
+        app:chipSpacingVertical="6dp" />
+
 </LinearLayout>
