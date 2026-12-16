@@ -1,5 +1,6 @@
 """Final deterministic checks for product-analysis safety claims."""
 
+import re
 from dataclasses import dataclass
 
 from app.models.nutrition import (
@@ -8,7 +9,7 @@ from app.models.nutrition import (
     AnalysisStatus,
     Conflict,
 )
-from app.utils.helpers import contains_term, normalize_text
+from app.utils.helpers import normalize_text
 from app.utils.ingredient_aliases import IngredientAliasMatch, find_ingredient_alias
 
 
@@ -39,28 +40,33 @@ def apply_deterministic_guardrails(
     result: AnalysisResult,
     context: AnalysisContext,
 ) -> AnalysisResult:
-    """Reconcile the provider result with literal product and profile evidence."""
-    product = context.product
+    """Apply lightweight, additive safety guardrails without overriding AI decisions."""
     ingredient_sources = _ingredient_sources(context)
     declared_sources = _declared_sources(context)
     verified_matches = _find_verified_matches(context, ingredient_sources, declared_sources)
 
-    unsupported_safety_conflict = any(
-        conflict.category not in {"allergy", "restriction", "preference"}
-        or (
-            conflict.category in {"allergy", "restriction"}
-            and not _provider_conflict_is_verified(conflict, verified_matches, context)
-        )
-        for conflict in result.conflicts
-    )
+    verified_ai_safety_conflicts: list[Conflict] = []
+    unsupported_safety_conflict = False
+    for conflict in result.conflicts:
+        if conflict.category not in {"allergy", "restriction", "preference"}:
+            unsupported_safety_conflict = True
+        elif conflict.category in {"allergy", "restriction"}:
+            if _provider_conflict_is_verified(conflict, context):
+                verified_ai_safety_conflicts.append(conflict)
+            else:
+                unsupported_safety_conflict = True
 
     verified_safety_conflicts = [match.conflict for match in verified_matches]
     verified_preferences = _verified_preference_conflicts(result, context, ingredient_sources)
-    conflicts = _deduplicate_conflicts([*verified_safety_conflicts, *verified_preferences])
+    conflicts = _deduplicate_conflicts([
+        *verified_ai_safety_conflicts,
+        *verified_safety_conflicts,
+        *verified_preferences,
+    ])
     evidence_sources = _evidence_sources(context)
     evidence = list(dict.fromkeys(
         item for item in result.evidence
-        if item and any(item in source for source in evidence_sources)
+        if item and _evidence_is_grounded(item, evidence_sources)
     ))
     evidence.extend(
         item.source_excerpt for item in conflicts
@@ -75,70 +81,88 @@ def apply_deterministic_guardrails(
     incomplete_reason = _incomplete_source_reason(context)
 
     if hard_matches:
-        reasons = [match.conflict.evidence for match in hard_matches]
+        uncovered_matches = [
+            match for match in hard_matches
+            if not any(
+                _conflicts_overlap(ai_conflict, match.conflict)
+                for ai_conflict in verified_ai_safety_conflicts
+            )
+        ]
+        extra_reasons = [
+            match.conflict.evidence
+            for match in (uncovered_matches or ([] if result.reasons else hard_matches))
+        ]
         if incomplete_reason:
-            reasons.append(incomplete_reason)
+            extra_reasons.append(incomplete_reason)
         cross_contact_only = all(
             match.source_kind == "cross_contact_statement" for match in hard_matches
         )
+        fallback_summary = (
+            "Produto não recomendado para a alergia declarada devido a aviso de possível "
+            "contato cruzado."
+            if cross_contact_only
+            else "Produto não recomendado frente a conflito identificado nos dados disponíveis."
+        )
+        override_summary = (
+            result.status == AnalysisStatus.RECOMMENDED or not result.summary.strip()
+        )
         return result.model_copy(update={
             "status": AnalysisStatus.NOT_RECOMMENDED,
-            "summary": (
-                "Produto não recomendado para a alergia declarada devido a aviso de possível "
-                "contato cruzado."
-                if cross_contact_only
-                else "Produto não recomendado frente a conflito identificado nos dados disponíveis."
-            ),
-            "reasons": list(dict.fromkeys(reasons)),
+            "summary": fallback_summary if override_summary else result.summary,
+            "reasons": _merge_reasons(result.reasons, extra_reasons),
             "conflicts": conflicts,
             "evidence": evidence,
             "disclaimer": SAFETY_DISCLAIMER,
         })
 
-    if incomplete_reason:
+    if incomplete_reason and result.status == AnalysisStatus.RECOMMENDED:
         return result.model_copy(update={
             "status": AnalysisStatus.INSUFFICIENT_INFORMATION,
             "summary": "Informações insuficientes para validar a segurança alimentar do produto.",
-            "reasons": [incomplete_reason],
+            "reasons": _merge_reasons(result.reasons, [incomplete_reason]),
             "conflicts": conflicts,
             "evidence": evidence,
             "disclaimer": SAFETY_DISCLAIMER,
         })
 
     if unsupported_safety_conflict:
+        unverified_note = (
+            "A compatibilidade não pode ser confirmada porque um conflito de alergia ou restrição "
+            "não tem correspondência verificável nas fontes do produto."
+        )
+        if not conflicts:
+            override_summary = (
+                result.status == AnalysisStatus.RECOMMENDED or not result.summary.strip()
+            )
+            return result.model_copy(update={
+                "status": AnalysisStatus.INSUFFICIENT_INFORMATION,
+                "summary": (
+                    "Um conflito apontado pela análise não pôde ser confirmado nos dados do produto."
+                    if override_summary
+                    else result.summary
+                ),
+                "reasons": _merge_reasons(result.reasons, [unverified_note]),
+                "conflicts": conflicts,
+                "evidence": evidence,
+                "disclaimer": SAFETY_DISCLAIMER,
+            })
         return result.model_copy(update={
-            "status": AnalysisStatus.INSUFFICIENT_INFORMATION,
-            "summary": "Um conflito apontado pela análise não pôde ser confirmado nos dados do produto.",
-            "reasons": [
-                "A compatibilidade não pode ser confirmada porque um conflito de alergia ou restrição "
-                "não tem correspondência verificável nas fontes do produto."
-            ],
+            "reasons": _merge_reasons(result.reasons, [unverified_note]),
             "conflicts": conflicts,
             "evidence": evidence,
             "disclaimer": SAFETY_DISCLAIMER,
         })
 
     if related_restrictions and result.status == AnalysisStatus.RECOMMENDED:
-        return result.model_copy(update={
-            "status": AnalysisStatus.ATTENTION,
-            "summary": "Foi encontrada uma relação indireta com um ingrediente que o usuário evita.",
-            "reasons": [match.conflict.evidence for match in related_restrictions],
-            "conflicts": conflicts,
-            "evidence": evidence,
-            "disclaimer": SAFETY_DISCLAIMER,
-        })
-
-    if context.profile.get("allergies") and result.status == AnalysisStatus.RECOMMENDED:
+        extra_reasons = [match.conflict.evidence for match in related_restrictions]
         return result.model_copy(update={
             "status": AnalysisStatus.ATTENTION,
             "summary": (
-                "Nenhuma correspondência determinística foi encontrada, mas isso não garante "
-                "ausência de alergênicos ou de contaminação cruzada."
+                result.summary
+                if result.summary.strip()
+                else "Foi encontrada uma relação indireta com um ingrediente que o usuário evita."
             ),
-            "reasons": [
-                "A análise não pode garantir segurança para alergias apenas pela ausência de "
-                "correspondências nos dados disponíveis."
-            ],
+            "reasons": _merge_reasons(result.reasons, extra_reasons),
             "conflicts": conflicts,
             "evidence": evidence,
             "disclaimer": SAFETY_DISCLAIMER,
@@ -174,14 +198,64 @@ def _declared_sources(context: AnalysisContext) -> list[tuple[str, str]]:
     return sources
 
 
-def _evidence_sources(context: AnalysisContext) -> list[str]:
-    sources = [value for _, value in _ingredient_sources(context)]
-    sources.extend(value for _, value in _declared_sources(context))
+def _merge_reasons(existing: list[str], extra: list[str]) -> list[str]:
+    return list(dict.fromkeys(
+        reason for reason in [*existing, *extra]
+        if isinstance(reason, str) and reason.strip()
+    ))
+
+
+def _evidence_sources(context: AnalysisContext) -> tuple[list[str], list[str]]:
+    text_sources = [value for _, value in _ingredient_sources(context)]
+    text_sources.extend(value for _, value in _declared_sources(context))
+
+    goal = context.profile.get("goal")
+    if goal is not None:
+        text_sources.append(str(goal))
     for key in ("allergies", "restrictions", "preferences"):
         items = context.profile.get(key, [])
         if isinstance(items, list):
-            sources.extend(item for item in items if isinstance(item, str) and item)
-    return sources
+            text_sources.extend(item for item in items if isinstance(item, str) and item)
+
+    nutrition_tokens: list[str] = []
+    nutrition_data = context.product.nutrition.model_dump(mode="json")
+    for field, value in nutrition_data.items():
+        if value is None or field == "serving_unit":
+            continue
+        text = str(value)
+        nutrition_tokens.append(text)
+        if isinstance(value, float) and value.is_integer():
+            nutrition_tokens.append(str(int(value)))
+
+    if isinstance(context.product.serving_information, dict):
+        for value in context.product.serving_information.values():
+            if value is not None:
+                text_sources.append(str(value))
+
+    return text_sources, nutrition_tokens
+
+
+def _text_present_in_source(excerpt: str, source: str) -> bool:
+    if excerpt in source:
+        return True
+    norm_excerpt = normalize_text(excerpt)
+    norm_source = normalize_text(source)
+    return bool(norm_excerpt and norm_excerpt in norm_source)
+
+
+def _evidence_is_grounded(item: str, sources: tuple[list[str], list[str]]) -> bool:
+    text_sources, nutrition_tokens = sources
+    if any(
+        _text_present_in_source(item, source)
+        for source in text_sources
+        if source and source.strip()
+    ):
+        return True
+    return any(
+        re.search(rf"(?<!\d){re.escape(token)}(?!\d)", item) is not None
+        for token in nutrition_tokens
+        if token
+    )
 
 
 def _find_verified_matches(
@@ -272,11 +346,10 @@ def _build_conflict(
 
 def _provider_conflict_is_verified(
     conflict: Conflict,
-    matches: list[_VerifiedMatch],
     context: AnalysisContext,
 ) -> bool:
     profile_field = _PROFILE_FIELDS.get(conflict.category)
-    if profile_field is None or not conflict.source_excerpt:
+    if profile_field is None or not conflict.source_excerpt.strip():
         return False
     items = context.profile.get(profile_field, [])
     if not isinstance(items, list) or not any(
@@ -292,14 +365,9 @@ def _provider_conflict_is_verified(
         if kind == "allergen_statement"
         or (conflict.category == "allergy" and kind == "cross_contact_statement")
     )
-    if not any(conflict.source_excerpt in text for _, text in candidate_sources):
-        return False
-
     return any(
-        match.conflict.category == conflict.category
-        and normalize_text(match.conflict.profile_item) == normalize_text(conflict.profile_item)
-        and _find_match(conflict.profile_item, conflict.source_excerpt, conflict.category) is not None
-        for match in matches
+        _text_present_in_source(conflict.source_excerpt, text)
+        for _, text in candidate_sources
     )
 
 
@@ -314,7 +382,7 @@ def _verified_preference_conflicts(
 
     verified: list[Conflict] = []
     for conflict in result.conflicts:
-        if conflict.category != "preference" or not conflict.source_excerpt:
+        if conflict.category != "preference" or not conflict.source_excerpt.strip():
             continue
         if not any(
             isinstance(item, str)
@@ -323,8 +391,7 @@ def _verified_preference_conflicts(
         ):
             continue
         if not any(
-            conflict.source_excerpt in source_text
-            and contains_term(conflict.source_excerpt, conflict.profile_item)
+            _text_present_in_source(conflict.source_excerpt, source_text)
             for _, source_text in ingredient_sources
         ):
             continue
@@ -360,17 +427,27 @@ def _deduplicate_matches(matches: list[_VerifiedMatch]) -> list[_VerifiedMatch]:
     return unique
 
 
+def _conflicts_overlap(first: Conflict, second: Conflict) -> bool:
+    if (
+        first.category != second.category
+        or normalize_text(first.profile_item) != normalize_text(second.profile_item)
+    ):
+        return False
+    first_term = normalize_text(first.term)
+    second_term = normalize_text(second.term)
+    first_excerpt = normalize_text(first.source_excerpt)
+    second_excerpt = normalize_text(second.source_excerpt)
+    return (
+        first_term == second_term
+        or first_excerpt == second_excerpt
+        or (bool(first_excerpt) and first_excerpt in second_excerpt)
+        or (bool(second_excerpt) and second_excerpt in first_excerpt)
+    )
+
+
 def _deduplicate_conflicts(conflicts: list[Conflict]) -> list[Conflict]:
-    seen: set[tuple[str, str, str, str]] = set()
     unique: list[Conflict] = []
     for conflict in conflicts:
-        key = (
-            conflict.category,
-            normalize_text(conflict.profile_item),
-            normalize_text(conflict.term),
-            normalize_text(conflict.source_excerpt),
-        )
-        if key not in seen:
-            seen.add(key)
+        if not any(_conflicts_overlap(existing, conflict) for existing in unique):
             unique.append(conflict)
     return unique

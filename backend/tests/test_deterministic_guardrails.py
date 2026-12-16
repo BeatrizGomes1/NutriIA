@@ -76,7 +76,7 @@ def test_incomplete_ingredient_list_cannot_return_recommended():
     result = apply_deterministic_guardrails(_recommended(), context)
 
     assert result.status == AnalysisStatus.INSUFFICIENT_INFORMATION
-    assert "incompleta ou ilegível" in result.reasons[0]
+    assert any("incompleta ou ilegível" in reason for reason in result.reasons)
 
 
 def test_unverified_ai_safety_conflict_fails_closed():
@@ -115,9 +115,10 @@ def test_lactose_alone_does_not_confirm_milk_protein_allergy():
 
     result = apply_deterministic_guardrails(_recommended(), context)
 
-    assert result.status == AnalysisStatus.ATTENTION
+    assert result.status == AnalysisStatus.RECOMMENDED
     assert result.conflicts == []
-    assert "não garante" in result.summary
+    assert result.summary == "Compatível com o perfil."
+    assert "não garante" in result.disclaimer
 
 
 def test_indirect_restriction_match_requires_attention_not_rejection():
@@ -155,3 +156,91 @@ def test_nutrition_service_applies_guardrails_after_orchestrator():
     assert result.status == AnalysisStatus.NOT_RECOMMENDED
     assert result.summary.startswith("Produto não recomendado")
     assert result.conflicts[0].source_excerpt == "leite integral"
+
+
+def test_semantic_ai_conflict_outside_alias_dictionary_is_preserved():
+    context = _context(
+        Product(name="Bolo", ingredients_text="farinha de trigo, albumina, açúcar"),
+        UserProfile(allergies=["ovo"]),
+    )
+    provider_result = AnalysisResult(
+        status=AnalysisStatus.NOT_RECOMMENDED,
+        summary="Contém albumina, proteína derivada do ovo.",
+        reasons=["Albumina é derivada da clara de ovo e conflita com a alergia declarada."],
+        conflicts=[{
+            "term": "albumina",
+            "category": "allergy",
+            "profile_item": "ovo",
+            "evidence": "Albumina é proteína derivada do ovo.",
+            "source_excerpt": "albumina",
+        }],
+        evidence=["albumina"],
+    )
+
+    result = apply_deterministic_guardrails(provider_result, context)
+
+    assert result.status == AnalysisStatus.NOT_RECOMMENDED
+    assert result.summary == "Contém albumina, proteína derivada do ovo."
+    assert len(result.conflicts) == 1
+    assert result.conflicts[0].term == "albumina"
+    assert "albumina" in result.evidence
+
+
+def test_nutritional_evidence_from_ai_is_preserved():
+    context = _context(
+        Product(
+            name="Iogurte",
+            ingredients_text="leite desnatado, fermento lácteo",
+            nutrition={
+                "basis": "per_serving",
+                "serving_quantity": 26.0,
+                "serving_unit": "g",
+                "calories_kcal": 131.0,
+                "protein_g": 6.4,
+                "sodium_mg": 96.0,
+            },
+        ),
+        UserProfile(goal="weight_loss"),
+    )
+    provider_result = AnalysisResult(
+        status=AnalysisStatus.RECOMMENDED,
+        summary="Bom aporte proteico para a porção.",
+        reasons=["6.4 g de proteína em 131 kcal por porção."],
+        evidence=["131 kcal", "6.4 g", "96 mg", "valor inventado 999"],
+    )
+
+    result = apply_deterministic_guardrails(provider_result, context)
+
+    assert result.status == AnalysisStatus.RECOMMENDED
+    assert "131 kcal" in result.evidence
+    assert "6.4 g" in result.evidence
+    assert "96 mg" in result.evidence
+    assert "valor inventado 999" not in result.evidence
+
+
+def test_non_recommended_or_attention_summary_from_ai_is_preserved():
+    context = _context(
+        Product(name="Bebida", ingredients_text="leite integral, açúcar"),
+        UserProfile(allergies=["leite"]),
+    )
+    provider_result = AnalysisResult(
+        status=AnalysisStatus.NOT_RECOMMENDED,
+        summary="Resumo detalhado gerado pelos multiagentes sobre leite integral.",
+        reasons=["Explicação contextualizada da IA."],
+        conflicts=[{
+            "term": "leite integral",
+            "category": "allergy",
+            "profile_item": "leite",
+            "evidence": "Leite integral conflita com a alergia a leite.",
+            "source_excerpt": "leite integral",
+        }],
+        evidence=["leite integral"],
+    )
+
+    result = apply_deterministic_guardrails(provider_result, context)
+
+    assert result.status == AnalysisStatus.NOT_RECOMMENDED
+    assert result.summary == "Resumo detalhado gerado pelos multiagentes sobre leite integral."
+    assert "Explicação contextualizada da IA." in result.reasons
+    assert len(result.conflicts) == 1
+    assert result.conflicts[0].evidence == "Leite integral conflita com a alergia a leite."
