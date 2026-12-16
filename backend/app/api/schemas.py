@@ -182,3 +182,50 @@ class TokenResponse(BaseModel):
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
     user: ProfileResponse
+
+
+class CategoryOption(BaseModel):
+    slug: str
+    label: str
+
+
+class RecommendedProductItem(BaseModel):
+    product_id: UUID
+    ean: str | None = None
+    name: str
+    brand: str | None = None
+    category: str
+    category_label: str
+    similarity_score: float
+    compatibility_percentage: int
+    recommendation_percentage: int | None = None
+    average_rating: float | None = None
+    evaluations_count: int = 0
+    final_score: float
+    tags: list[str] = Field(default_factory=list)
+    match_reasons: list[str] = Field(default_factory=list)
+    disclaimer: str
+
+
+class RecommendationsResponse(BaseModel):
+    categories: list[CategoryOption]
+    selected_category: str
+    items: list[RecommendedProductItem]
+    total: int
+
+
+class ProductRatingPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rating: int = Field(ge=1, le=5)
+    recommends: bool | None = None
+
+
+class ProductRatingResponse(BaseModel):
+    product_id: UUID
+    user_id: UUID
+    rating: int
+    recommends: bool | None = None
+    average_rating: float
+    recommendation_percentage: int | None = None
+    evaluations_count: int
