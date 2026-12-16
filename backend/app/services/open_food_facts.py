@@ -20,7 +20,7 @@ class ProductNotFoundError(OpenFoodFactsError):
 class OpenFoodFactsClient:
     BASE_URL = "https://world.openfoodfacts.org/api/v2/product"
     USER_AGENT = "NutriIA/0.1 (local development)"
-    PRODUCT_FIELDS = "code,product_name,brands,ingredients_text,nutriments,quantity,serving_size,serving_quantity,nutrition_data_per,allergens,traces"
+    PRODUCT_FIELDS = "code,product_name,brands,categories_tags,ingredients_text,nutriments,quantity,serving_size,serving_quantity,nutrition_data_per,allergens,traces"
 
     def __init__(
         self,
@@ -88,6 +88,7 @@ class OpenFoodFactsClient:
         return Product(
             name=_non_empty_string(data.get("product_name")),
             brand=_non_empty_string(data.get("brands")),
+            category=_infer_category(data.get("categories_tags")),
             ean=str(ean),
             source=ProductSource.EAN,
             ingredients_text=_non_empty_string(data.get("ingredients_text")),
@@ -146,3 +147,83 @@ def _serving_reference(value: Any) -> dict[str, Any]:
     quantity_text, unit = matches[0]
     quantity = _number(quantity_text.replace(",", "."))
     return {"serving_quantity": quantity, "serving_unit": unit.lower()} if quantity else {}
+
+
+_CATEGORY_TAG_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "bebidas",
+        (
+            "plant-based-beverages",
+            "beverages",
+            "drinks",
+            "sodas",
+            "juices",
+            "waters",
+            "teas",
+            "coffees",
+            "bebidas",
+        ),
+    ),
+    (
+        "laticinios",
+        (
+            "dairies",
+            "yogurts",
+            "cheeses",
+            "milks",
+            "fermented-milk",
+            "laticinios",
+            "queijos",
+            "iogurtes",
+        ),
+    ),
+    (
+        "paes_e_massas",
+        (
+            "breads",
+            "pastas",
+            "noodles",
+            "baked-goods",
+            "bakery",
+            "paes",
+            "massas",
+            "macarrao",
+        ),
+    ),
+    (
+        "snacks",
+        (
+            "snacks",
+            "cereal-bars",
+            "bars",
+            "biscuits",
+            "crackers",
+            "cookies",
+            "nuts",
+            "chips",
+            "granola",
+            "biscoitos",
+            "castanhas",
+        ),
+    ),
+)
+
+
+def _infer_category(categories_tags: Any) -> str | None:
+    if not isinstance(categories_tags, list):
+        return None
+    normalized_tags = [
+        tag.strip().lower()
+        for tag in categories_tags
+        if isinstance(tag, str) and tag.strip()
+    ]
+    if not normalized_tags:
+        return None
+    # Plant-based drinks often carry both milk-substitutes and beverages tags;
+    # checking bebidas before laticinios keeps oat/almond drinks in Bebidas.
+    for category_slug, keywords in _CATEGORY_TAG_RULES:
+        for tag in normalized_tags:
+            bare = tag.split(":", 1)[-1]
+            if any(keyword in bare for keyword in keywords):
+                return category_slug
+    return None

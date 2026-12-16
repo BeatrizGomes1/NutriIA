@@ -8,12 +8,17 @@ from PIL import Image, UnidentifiedImageError
 from app.api.schemas import (
     CaptureAnalysisResponse,
     CaptureHistoryResponse,
+    CategoryOption,
     EanCaptureRequest,
     LoginPayload,
     PasswordResetConfirm,
     PasswordResetRequest,
+    ProductRatingPayload,
+    ProductRatingResponse,
     ProfilePayload,
     ProfileResponse,
+    RecommendationsResponse,
+    RecommendedProductItem,
     RefreshPayload,
     RegisterPayload,
     TokenResponse,
@@ -32,6 +37,10 @@ from app.services.auth_service import AuthService
 from app.services.database_service import HistoryService, ProfileService
 from app.services.email_service import PasswordResetEmailService
 from app.services.nutrition_workflow_service import NutritionWorkflowService
+from app.services.recommendation_service import (
+    ProductRatingService,
+    RecommendationService,
+)
 
 
 router = APIRouter()
@@ -86,6 +95,20 @@ def get_workflow_service() -> NutritionWorkflowService:
 def get_history_service() -> HistoryService:
     try:
         return HistoryService()
+    except (RuntimeError, ValueError) as error:
+        raise DatabaseUnavailable("Database is not configured") from error
+
+
+def get_recommendation_service() -> RecommendationService:
+    try:
+        return RecommendationService()
+    except (RuntimeError, ValueError) as error:
+        raise DatabaseUnavailable("Database is not configured") from error
+
+
+def get_rating_service() -> ProductRatingService:
+    try:
+        return ProductRatingService()
     except (RuntimeError, ValueError) as error:
         raise DatabaseUnavailable("Database is not configured") from error
 
@@ -363,3 +386,74 @@ def list_capture_history(
         CaptureHistoryResponse.model_validate(capture, from_attributes=True)
         for capture in captures
     ]
+
+
+@router.get(
+    "/profiles/{user_id}/recommendations",
+    response_model=RecommendationsResponse,
+    tags=["recommendations"],
+)
+def list_recommendations(
+    user_id: UUID,
+    category: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
+    exclude_scanned: bool = Query(default=False),
+    current_profile: UserProfile = Depends(get_current_profile),
+    service: RecommendationService = Depends(get_recommendation_service),
+) -> RecommendationsResponse:
+    _ensure_owner(user_id, current_profile)
+    outcome = service.recommend(
+        user_id,
+        category=category,
+        limit=limit,
+        offset=offset,
+        exclude_scanned=exclude_scanned,
+    )
+    return RecommendationsResponse(
+        categories=[CategoryOption(**cat) for cat in outcome.categories],
+        selected_category=outcome.selected_category,
+        items=[
+            RecommendedProductItem(
+                product_id=UUID(item.product.id),
+                ean=item.product.ean,
+                name=item.product.name or "",
+                brand=item.product.brand,
+                category=item.category,
+                category_label=item.category_label,
+                similarity_score=item.similarity_score,
+                compatibility_percentage=item.compatibility_percentage,
+                recommendation_percentage=item.recommendation_percentage,
+                average_rating=item.average_rating,
+                evaluations_count=item.evaluations_count,
+                final_score=item.final_score,
+                tags=item.tags,
+                match_reasons=item.match_reasons,
+                disclaimer=item.disclaimer,
+            )
+            for item in outcome.items
+        ],
+        total=outcome.total,
+    )
+
+
+@router.post(
+    "/profiles/{user_id}/products/{product_id}/ratings",
+    response_model=ProductRatingResponse,
+    tags=["recommendations"],
+)
+def rate_product(
+    user_id: UUID,
+    product_id: UUID,
+    payload: ProductRatingPayload,
+    current_profile: UserProfile = Depends(get_current_profile),
+    service: ProductRatingService = Depends(get_rating_service),
+) -> ProductRatingResponse:
+    _ensure_owner(user_id, current_profile)
+    outcome = service.upsert_rating(
+        user_id,
+        product_id,
+        rating=payload.rating,
+        recommends=payload.recommends,
+    )
+    return ProductRatingResponse.model_validate(outcome, from_attributes=True)

@@ -71,6 +71,7 @@ class Product(BaseModel):
     id: str | None = None
     name: str | None = None
     brand: str | None = None
+    category: str | None = None
     ean: str | None = None
     source: ProductSource = ProductSource.UNKNOWN
     ingredients: list[str] = Field(default_factory=list)

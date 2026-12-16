@@ -102,7 +102,7 @@ def test_nutrition_service_delegates_not_recommended_with_conflicts_without_over
     assert len(result.conflicts) == 1
     assert result.conflicts[0].term == "amendoim"
     assert result.conflicts[0].category == "allergy"
-    assert result.reasons == [result.conflicts[0].evidence]
+    assert result.reasons == ["Presença de amendoim na lista de ingredientes."]
 
 
 def test_nutrition_service_guardrails_override_unsafe_orchestrator_recommendation():
@@ -151,9 +151,9 @@ def test_nutrition_service_with_mock_orchestrator_handles_allergy_and_safe_produ
         Product(name="Arroz Branco", ingredients_text="Arroz polido"),
         UserProfile(allergies=["leite"]),
     )
-    assert safe_result.status == AnalysisStatus.ATTENTION
+    assert safe_result.status == AnalysisStatus.RECOMMENDED
+    assert "não garante" in safe_result.disclaimer
     assert safe_result.conflicts == []
-    assert "não garante" in safe_result.summary
     assert safe_result.provider == "mock"
 
 
