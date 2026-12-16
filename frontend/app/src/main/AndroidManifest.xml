@@ -103,6 +103,10 @@
             android:name=".ui.perfil.PerfilActivity"
             android:exported="false"
             android:launchMode="singleTop" />
+
+        <activity
+            android:name=".ui.recomendacoes.RecomendacoesActivity"
+            android:exported="false" />
     </application>
 
 </manifest>

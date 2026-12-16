@@ -40,7 +40,7 @@ class RestricoesActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         ScreenInsets.apply(binding.root, binding.bottomNav.root)
-        BottomNavigationBinder.bind(this, binding.bottomNav, BottomTab.RESTRICOES)
+        BottomNavigationBinder.bind(this, binding.bottomNav, BottomTab.PERFIL)
 
         configurarSanfona(binding.headerAlergias, binding.grupoAlergias, binding.iconSetaAlergias)
         configurarSanfona(binding.headerIntolerancias, binding.grupoIntolerancias, binding.iconSetaIntolerancias)
