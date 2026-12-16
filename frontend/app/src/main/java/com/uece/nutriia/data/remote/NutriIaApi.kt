@@ -1,5 +1,7 @@
 package com.uece.nutriia.data.remote
 
+import com.uece.nutriia.data.model.AvaliacaoProdutoRequest
+import com.uece.nutriia.data.model.AvaliacaoProdutoResponse
 import com.uece.nutriia.data.model.CapturaHistoricoResponse
 import com.uece.nutriia.data.model.CapturaResponse
 import com.uece.nutriia.data.model.EanCaptureRequest
@@ -7,6 +9,7 @@ import com.uece.nutriia.data.model.LoginRequest
 import com.uece.nutriia.data.model.MensagemResponse
 import com.uece.nutriia.data.model.PerfilRequest
 import com.uece.nutriia.data.model.PerfilResponse
+import com.uece.nutriia.data.model.RecomendacoesResponse
 import com.uece.nutriia.data.model.RecuperarSenhaRequest
 import com.uece.nutriia.data.model.RedefinirSenhaRequest
 import com.uece.nutriia.data.model.TokenResponse
@@ -73,4 +76,20 @@ interface NutriIaApi {
         @Path("userId") userId: String,
         @Path("requestId") tentativaId: String
     ): Response<CapturaResponse>
+
+    @GET("profiles/{userId}/recommendations")
+    suspend fun recomendacoes(
+        @Path("userId") userId: String,
+        @Query("category") categoria: String? = null,
+        @Query("limit") limite: Int = 20,
+        @Query("offset") offset: Int = 0,
+        @Query("exclude_scanned") excluirEscaneados: Boolean = false
+    ): Response<RecomendacoesResponse>
+
+    @POST("profiles/{userId}/products/{productId}/ratings")
+    suspend fun avaliarProduto(
+        @Path("userId") userId: String,
+        @Path("productId") productId: String,
+        @Body corpo: AvaliacaoProdutoRequest
+    ): Response<AvaliacaoProdutoResponse>
 }
