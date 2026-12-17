@@ -293,6 +293,7 @@ def test_profile_payload_maps_api_names_to_domain_names():
         declared_allergies=["leite"],
         avoided_ingredients=["açúcar"],
         food_preferences=["vegetariano"],
+        health_conditions=["Diabetes", "Hipertensão"],
     ).to_domain()
 
     assert profile.name == "Ana"
@@ -300,6 +301,17 @@ def test_profile_payload_maps_api_names_to_domain_names():
     assert profile.allergies == ["leite"]
     assert profile.restrictions == ["açúcar"]
     assert profile.preferences == ["vegetariano"]
+    assert profile.health_conditions == ["Diabetes", "Hipertensão"]
+
+
+def test_profile_payload_keeps_health_conditions_optional_for_backward_compatibility():
+    profile = ProfilePayload(
+        name_or_nickname="Ana",
+        email="ana@example.com",
+        objective="weight_loss",
+    ).to_domain()
+
+    assert profile.health_conditions == []
 
 
 @pytest.mark.parametrize("basis", ["per_100g", "per_100ml", "per_serving", "unknown"])

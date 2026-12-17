@@ -18,6 +18,7 @@ def _context(product: Product, profile: UserProfile) -> AnalysisContext:
             "allergies": profile.allergies,
             "restrictions": profile.restrictions,
             "preferences": profile.preferences,
+            "health_conditions": profile.health_conditions,
         },
     )
 
@@ -244,3 +245,115 @@ def test_non_recommended_or_attention_summary_from_ai_is_preserved():
     assert "Explicação contextualizada da IA." in result.reasons
     assert len(result.conflicts) == 1
     assert result.conflicts[0].evidence == "Leite integral conflita com a alergia a leite."
+
+
+def test_guardrails_preserve_grounded_health_condition_conflict_and_do_not_override_ai():
+    context = _context(
+        Product(
+            name="Bolo de cenoura",
+            ingredients_text="farinha de arroz, açúcar, cenoura",
+            nutrition={"basis": "per_100g", "carbohydrates_g": 52.5, "sodium_mg": 820.0},
+            food_safety={"ingredients_status": "complete"},
+        ),
+        UserProfile(health_conditions=["Diabetes", "Hipertensão"]),
+    )
+    provider_result = AnalysisResult(
+        status=AnalysisStatus.ATTENTION,
+        summary="Produto merece moderação por açúcar, carboidratos e sódio.",
+        reasons=["Contém açúcar e 52,5 g de carboidratos por 100 g."],
+        conflicts=[
+            {
+                "term": "açúcar",
+                "category": "health_condition",
+                "profile_item": "Diabetes",
+                "evidence": "Açúcar presente nos ingredientes exige atenção para diabetes.",
+                "source_excerpt": "açúcar",
+            },
+            {
+                "term": "sódio",
+                "category": "health_condition",
+                "profile_item": "Hipertensão",
+                "evidence": "Teor de sódio de 820 mg por 100 g merece atenção para hipertensão.",
+                "source_excerpt": "820 mg de sódio",
+            },
+            {
+                "term": "carboidratos",
+                "category": "health_condition",
+                "profile_item": "Diabetes",
+                "evidence": "52,5 g de carboidratos por 100 g.",
+                "source_excerpt": "52,5 g de carboidratos",
+            },
+        ],
+        evidence=["açúcar", "52,5 g de carboidratos", "820 mg de sódio"],
+    )
+
+    result = apply_deterministic_guardrails(provider_result, context)
+
+    assert result.status == AnalysisStatus.ATTENTION
+    assert result.summary == "Produto merece moderação por açúcar, carboidratos e sódio."
+    assert len(result.conflicts) == 3
+    assert all(c.category == "health_condition" for c in result.conflicts)
+    assert "52,5 g de carboidratos" in result.evidence
+    assert "820 mg de sódio" in result.evidence
+
+
+def test_guardrails_never_override_ai_recommended_status_for_health_conditions():
+    context = _context(
+        Product(
+            name="Iogurte adoçado",
+            ingredients_text="leite desnatado, açúcar",
+            nutrition={"basis": "per_100g", "sugars_g": 18.0, "sodium_mg": 700.0},
+            food_safety={"ingredients_status": "complete"},
+        ),
+        UserProfile(health_conditions=["Diabetes", "Hipertensão"]),
+    )
+    provider_result = AnalysisResult(
+        status=AnalysisStatus.RECOMMENDED,
+        summary="Decisão da IA preservada sem override determinístico.",
+        reasons=["Avaliação contextualizada pelos multiagentes."],
+    )
+
+    result = apply_deterministic_guardrails(provider_result, context)
+
+    assert result.status == AnalysisStatus.RECOMMENDED
+    assert result.summary == "Decisão da IA preservada sem override determinístico."
+    assert result.conflicts == []
+
+
+def test_guardrails_filter_ungrounded_health_condition_conflicts_without_hijacking_verdict():
+    context = _context(
+        Product(
+            name="Água com gás",
+            ingredients_text="água gaseificada",
+            nutrition={"basis": "per_100ml", "sodium_mg": 5.0},
+            food_safety={"ingredients_status": "complete"},
+        ),
+        UserProfile(health_conditions=["Diabetes"]),
+    )
+    provider_result = AnalysisResult(
+        status=AnalysisStatus.RECOMMENDED,
+        summary="Compatível com o perfil.",
+        reasons=["Sem açúcares declarados."],
+        conflicts=[
+            {
+                "term": "açúcar",
+                "category": "health_condition",
+                "profile_item": "Diabetes",
+                "evidence": "Conflito inventado sem trecho real.",
+                "source_excerpt": "xarope de milho",
+            },
+            {
+                "term": "sódio",
+                "category": "health_condition",
+                "profile_item": "Hipertensão",
+                "evidence": "Condição não declarada pelo usuário.",
+                "source_excerpt": "5 mg",
+            },
+        ],
+    )
+
+    result = apply_deterministic_guardrails(provider_result, context)
+
+    assert result.status == AnalysisStatus.RECOMMENDED
+    assert result.summary == "Compatível com o perfil."
+    assert result.conflicts == []
