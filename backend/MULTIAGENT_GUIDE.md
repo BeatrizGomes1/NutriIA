@@ -17,7 +17,7 @@ OrchestratorAgent
 | --- | --- |
 | Nutricional | Interpretar os valores declarados, preservando unidades, base, porção e lacunas. |
 | Composição | Interpretar ingredientes, aditivos, alergênicos declarados ou inferidos e possíveis contatos cruzados. |
-| Personalização | Relacionar o produto ao objetivo, alergias, restrições e preferências declarados. |
+| Personalização | Relacionar o produto ao objetivo, alergias, restrições, preferências e condições de saúde declarados. |
 | Crítico | Confrontar os relatórios com os dados originais, preservar achados sustentados e registrar divergências e incertezas. |
 | Orquestrador | Sintetizar o relatório revisado e o contexto original no `AnalysisResult` final. |
 
@@ -44,9 +44,10 @@ configurada sem filhos continua apta a executar em modo direto.
 `feedback_history` e `metadata`. Os agentes tratam o contexto como somente
 leitura e trabalham com projeções dos dados pertinentes ao seu papel.
 `AnalysisContext.to_provider_payload()` exclui o ID interno do produto e
-limita o perfil a `goal`, `allergies`, `restrictions` e `preferences`.
+limita o perfil a `goal`, `allergies`, `restrictions`, `preferences` e
+`health_conditions`.
 Os prompts de análise padrão deixam fora nome, e-mail, idade e ID do
-usuário. Os quatro campos alimentares podem conter dados sensíveis ou
+usuário. Os cinco campos alimentares e de saúde podem conter dados sensíveis ou
 texto livre e são enviados conforme o papel do agente.
 
 `AgentReport` transmite resumo, achados, conflitos, evidências e dados
@@ -91,7 +92,7 @@ as cinco chamadas de análise.
 A chave de cache inclui a topologia em ordem de registro, o provedor, o
 modelo, a versão do fluxo e do prompt, o usuário e os dados relevantes do
 produto e do perfil. Isso separa a árvore do fluxo direto mesmo com a
-mesma versão de prompt. `ANALYSIS_PROMPT_VERSION` tem padrão `v0020`.
+mesma versão de prompt. `ANALYSIS_PROMPT_VERSION` tem padrão `v0022`.
 Em ambientes que sobrescrevem essa variável, alinhe o valor com a versão
 implantada. Atualize a versão quando mudar os prompts especializados ou a
 síntese. A invalidação é lógica e preserva os registros anteriores.
@@ -100,8 +101,9 @@ A revisão é probabilística e não garante segurança alimentar. O ponto
 previsto para os guardrails está em `NutritionWorkflowService.analyze_product()`,
 após a síntese e antes da persistência, com tratamento explícito para as
 leituras do cache. O [fluxo de análise](ANALYSIS_FLOW.md) descreve os dois
-caminhos de cache. Condições de saúde poderão ser integradas quando
-fizerem parte do contrato autorizado do contexto.
+caminhos de cache. Os guardrails (`food-safety-v2`) atuam como pós-processamento
+aditivo e não invasivo, validando a ancoragem de conflitos e evidências sem
+sobrescrever a decisão da árvore multiagente para `health_conditions`.
 
 ## Testes
 
