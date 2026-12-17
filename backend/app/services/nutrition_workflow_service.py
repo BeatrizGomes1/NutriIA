@@ -81,6 +81,7 @@ def build_analysis_cache_key(
             "allergies": sorted(profile.allergies),
             "restrictions": sorted(profile.restrictions),
             "preferences": sorted(profile.preferences),
+            "health_conditions": sorted(profile.health_conditions),
         },
         "provider": provider,
         "model": model,

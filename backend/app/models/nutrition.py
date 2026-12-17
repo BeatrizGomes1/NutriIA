@@ -124,7 +124,7 @@ class AnalysisContext(BaseModel):
         product.pop("id", None)
         profile = {
             key: self.profile.get(key)
-            for key in ("goal", "allergies", "restrictions", "preferences")
+            for key in ("goal", "allergies", "restrictions", "preferences", "health_conditions")
         }
         return {
             "product": product,
