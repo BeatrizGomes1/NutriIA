@@ -47,6 +47,7 @@ def profile_to_domain(record: UserProfileRecord) -> UserProfile:
         allergies=list(record.declared_allergies or []),
         restrictions=list(record.avoided_ingredients or []),
         preferences=list(record.food_preferences or []),
+        health_conditions=list(getattr(record, "health_conditions", None) or []),
     )
 
 
@@ -67,6 +68,7 @@ def _profile_values(profile: UserProfile) -> dict[str, Any]:
         "declared_allergies": list(profile.allergies),
         "avoided_ingredients": list(profile.restrictions),
         "food_preferences": list(profile.preferences),
+        "health_conditions": list(profile.health_conditions),
         "onboarding_completed": profile.onboarding_completed,
     }
 
@@ -180,12 +182,12 @@ def persist_analysis(
     alerts = list(dict.fromkeys(
         conflict.evidence
         for conflict in result.conflicts
-        if conflict.category in {"allergy", "restriction"}
+        if conflict.category in {"allergy", "restriction", "health_condition"}
     ))
     matched_restrictions = list(dict.fromkeys(
         conflict.profile_item
         for conflict in result.conflicts
-        if conflict.category in {"allergy", "restriction"}
+        if conflict.category in {"allergy", "restriction", "health_condition"}
     ))
     row = AnalysisResultRecord(
         user_id=user_id,
@@ -213,6 +215,7 @@ def persist_analysis(
             "allergy": IngredientMatchType.ALLERGEN,
             "restriction": IngredientMatchType.AVOIDED_INGREDIENT,
             "preference": IngredientMatchType.PREFERENCE,
+            "health_condition": IngredientMatchType.HEALTH_CONDITION,
         }.get(conflict.category)
         if match_type is None:
             continue
@@ -252,6 +255,7 @@ def analysis_to_domain(row: AnalysisResultRecord, provider: str = "persisted") -
             IngredientMatchType.ALLERGEN: "allergy",
             IngredientMatchType.AVOIDED_INGREDIENT: "restriction",
             IngredientMatchType.PREFERENCE: "preference",
+            IngredientMatchType.HEALTH_CONDITION: "health_condition",
         }.get(match.match_type, "restriction")
         conflicts.append({
             "term": match.raw_name,
