@@ -9,7 +9,20 @@ from app.models.nutrition import (
     AnalysisResult,
     AnalysisStatus,
 )
+from app.utils.health_conditions import (
+    HIGH_CHOLESTEROL_INGREDIENT_TERMS,
+    KIDNEY_ADDITIVE_TERMS,
+    HealthConditionSlug,
+    canonicalize_health_condition,
+    find_matching_ingredient_term,
+    high_sodium_threshold,
+    high_sugar_threshold,
+    is_liquid_nutrition,
+    normalize_nutrition_values_per_100,
+    strip_negated_gluten_phrases,
+)
 from app.utils.helpers import normalize_text
+from app.utils.ingredient_aliases import find_ingredient_alias
 
 
 class AnalysisProvider(Protocol):
@@ -85,6 +98,10 @@ class MockAnalysisProvider:
             )
 
         conflicts = self._find_literal_conflicts(context)
+        health_conflicts, health_reasons, has_critical_condition = (
+            self._evaluate_health_conditions(context)
+        )
+        conflicts.extend(health_conflicts)
         blocking_conflicts = [
             conflict
             for conflict in conflicts
@@ -92,23 +109,28 @@ class MockAnalysisProvider:
         ]
         reasons: list[str] = []
 
-        if blocking_conflicts:
+        if blocking_conflicts or has_critical_condition:
             status = AnalysisStatus.NOT_RECOMMENDED
             reasons.extend(
                 f"Foi identificado '{conflict.term}', relacionado à declaração "
                 f"'{conflict.profile_item}'."
                 for conflict in blocking_conflicts
             )
+            reasons.extend(health_reasons)
         elif conflicts:
             status = AnalysisStatus.ATTENTION
             reasons.extend(
                 f"Foi identificado '{conflict.term}', relacionado à preferência "
                 f"'{conflict.profile_item}'."
                 for conflict in conflicts
+                if conflict.category == "preference"
             )
+            reasons.extend(health_reasons)
         else:
             status = AnalysisStatus.RECOMMENDED
-            reasons.append("Nenhum conflito declarado foi encontrado nos dados disponíveis.")
+            reasons.extend(health_reasons)
+            if not reasons:
+                reasons.append("Nenhum conflito declarado foi encontrado nos dados disponíveis.")
 
         return ProviderAnalysisResult(
             status=status,
@@ -137,6 +159,216 @@ class MockAnalysisProvider:
                 )
             )
         return conflicts
+
+    @staticmethod
+    def _evaluate_health_conditions(
+        context: AnalysisContext,
+    ) -> tuple[list[ProviderConflict], list[str], bool]:
+        raw_conditions = context.profile.get("health_conditions", [])
+        if not isinstance(raw_conditions, list):
+            return [], [], False
+
+        product = context.product
+        ingredient_text = product.ingredient_text()
+        allergen_text = product.food_safety.allergen_statement or ""
+        cross_contact_text = product.food_safety.cross_contact_statement or ""
+        per_100 = normalize_nutrition_values_per_100(product.nutrition)
+        unit_label = "100 ml" if is_liquid_nutrition(product.nutrition) else "100 g"
+
+        conflicts: list[ProviderConflict] = []
+        reasons: list[str] = []
+        has_critical = False
+
+        for condition in raw_conditions:
+            if not isinstance(condition, str) or not condition.strip():
+                continue
+            slug = canonicalize_health_condition(condition)
+
+            if slug == HealthConditionSlug.CELIAC_DISEASE:
+                matched = False
+                for source_kind, source_text in (
+                    ("ingredients", ingredient_text),
+                    ("allergen_statement", allergen_text),
+                    ("cross_contact_statement", cross_contact_text),
+                ):
+                    if not source_text.strip():
+                        continue
+                    cleaned_source = (
+                        strip_negated_gluten_phrases(source_text)
+                        if source_kind != "cross_contact_statement"
+                        else source_text
+                    )
+                    if not cleaned_source.strip():
+                        continue
+                    alias = find_ingredient_alias("glúten", cleaned_source)
+                    if alias is None:
+                        continue
+                    original_alias = find_ingredient_alias("glúten", source_text)
+                    excerpt = (
+                        original_alias.source_excerpt
+                        if original_alias is not None
+                        else alias.source_excerpt
+                    )
+                    matched = True
+                    has_critical = True
+                    if source_kind == "cross_contact_statement":
+                        evidence = (
+                            f"O rótulo indica possível contato cruzado com '{alias.matched_term}', "
+                            f"relevante para '{condition}'."
+                        )
+                    else:
+                        evidence = (
+                            f"Foi identificado '{excerpt}', incompatível com a condição "
+                            f"declarada '{condition}'."
+                        )
+                    conflicts.append(
+                        ProviderConflict(
+                            term=alias.matched_term,
+                            category="health_condition",
+                            profile_item=condition,
+                            evidence=evidence,
+                            source_excerpt=excerpt,
+                        )
+                    )
+                    reasons.append(evidence)
+                    break
+                if not matched:
+                    reasons.append(
+                        f"Não foi identificada fonte explícita de glúten para '{condition}' nos dados disponíveis."
+                    )
+
+            elif slug == HealthConditionSlug.DIABETES:
+                sugar_match = find_ingredient_alias("açúcar", ingredient_text)
+                if sugar_match is not None:
+                    evidence = (
+                        f"O ingrediente '{sugar_match.source_excerpt}' merece atenção para a condição "
+                        f"declarada '{condition}'."
+                    )
+                    conflicts.append(
+                        ProviderConflict(
+                            term=sugar_match.matched_term,
+                            category="health_condition",
+                            profile_item=condition,
+                            evidence=evidence,
+                            source_excerpt=sugar_match.source_excerpt,
+                        )
+                    )
+                    reasons.append(evidence)
+                elif (
+                    per_100["sugars_g"] is not None
+                    and per_100["sugars_g"] >= high_sugar_threshold(product.nutrition)
+                ):
+                    raw_sugars = product.nutrition.sugars_g
+                    excerpt = f"sugars_g: {raw_sugars:g} g"
+                    evidence = (
+                        f"O teor de açúcares equivale a {per_100['sugars_g']:.1f} g por {unit_label}, "
+                        f"merecendo atenção para '{condition}'."
+                    )
+                    conflicts.append(
+                        ProviderConflict(
+                            term="açúcares",
+                            category="health_condition",
+                            profile_item=condition,
+                            evidence=evidence,
+                            source_excerpt=excerpt,
+                        )
+                    )
+                    reasons.append(evidence)
+
+            elif slug == HealthConditionSlug.HYPERTENSION:
+                if (
+                    per_100["sodium_mg"] is not None
+                    and per_100["sodium_mg"] >= high_sodium_threshold(product.nutrition)
+                ):
+                    raw_sodium = product.nutrition.sodium_mg
+                    excerpt = f"sodium_mg: {raw_sodium:g} mg"
+                    evidence = (
+                        f"O teor de sódio equivale a {per_100['sodium_mg']:.0f} mg por {unit_label}, "
+                        f"merecendo atenção para '{condition}'."
+                    )
+                    conflicts.append(
+                        ProviderConflict(
+                            term="sódio",
+                            category="health_condition",
+                            profile_item=condition,
+                            evidence=evidence,
+                            source_excerpt=excerpt,
+                        )
+                    )
+                    reasons.append(evidence)
+
+            elif slug == HealthConditionSlug.HIGH_CHOLESTEROL:
+                fat_match = find_matching_ingredient_term(
+                    ingredient_text, HIGH_CHOLESTEROL_INGREDIENT_TERMS
+                )
+                if fat_match is not None:
+                    term, excerpt = fat_match
+                    evidence = (
+                        f"O ingrediente '{excerpt}' merece atenção para a condição declarada '{condition}'."
+                    )
+                    conflicts.append(
+                        ProviderConflict(
+                            term=term,
+                            category="health_condition",
+                            profile_item=condition,
+                            evidence=evidence,
+                            source_excerpt=excerpt,
+                        )
+                    )
+                    reasons.append(evidence)
+                reasons.append(
+                    f"A tabela nutricional estruturada não inclui gorduras saturadas ou trans para avaliação completa de '{condition}'."
+                )
+
+            elif slug == HealthConditionSlug.KIDNEY_DISEASE:
+                additive_match = find_matching_ingredient_term(
+                    ingredient_text, KIDNEY_ADDITIVE_TERMS
+                )
+                if additive_match is not None:
+                    term, excerpt = additive_match
+                    evidence = (
+                        f"O ingrediente '{excerpt}' merece atenção para a condição declarada '{condition}'."
+                    )
+                    conflicts.append(
+                        ProviderConflict(
+                            term=term,
+                            category="health_condition",
+                            profile_item=condition,
+                            evidence=evidence,
+                            source_excerpt=excerpt,
+                        )
+                    )
+                    reasons.append(evidence)
+                if (
+                    per_100["sodium_mg"] is not None
+                    and per_100["sodium_mg"] >= high_sodium_threshold(product.nutrition)
+                ):
+                    raw_sodium = product.nutrition.sodium_mg
+                    excerpt = f"sodium_mg: {raw_sodium:g} mg"
+                    evidence = (
+                        f"O teor de sódio equivale a {per_100['sodium_mg']:.0f} mg por {unit_label}, "
+                        f"merecendo atenção para '{condition}'."
+                    )
+                    conflicts.append(
+                        ProviderConflict(
+                            term="sódio",
+                            category="health_condition",
+                            profile_item=condition,
+                            evidence=evidence,
+                            source_excerpt=excerpt,
+                        )
+                    )
+                    reasons.append(evidence)
+                reasons.append(
+                    f"A tabela nutricional estruturada não informa potássio ou fósforo para avaliação completa de '{condition}'."
+                )
+
+            else:
+                reasons.append(
+                    f"A condição declarada '{condition}' deve ser considerada junto ao rótulo completo e orientação profissional."
+                )
+
+        return conflicts, reasons, has_critical
 
 
 def parse_provider_result(

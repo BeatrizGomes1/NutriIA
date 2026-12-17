@@ -40,6 +40,26 @@ ALIASES_BY_CONCEPT = {
         "high fructose corn syrup",
         "xarope de milho rico em frutose",
     ),
+    "gluten": (
+        "gluten",
+        "trigo",
+        "wheat",
+        "farinha de trigo",
+        "wheat flour",
+        "cevada",
+        "barley",
+        "centeio",
+        "rye",
+        "malte",
+        "malt",
+        "extrato de malte",
+        "malt extract",
+        "espelta",
+        "spelt",
+        "triticale",
+        "semolina",
+        "semola",
+    ),
 }
 
 RELATED_TERMS_BY_CONCEPT = {

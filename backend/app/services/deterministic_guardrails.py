@@ -13,7 +13,7 @@ from app.utils.helpers import normalize_text
 from app.utils.ingredient_aliases import IngredientAliasMatch, find_ingredient_alias
 
 
-GUARDRAILS_VERSION = "food-safety-v1"
+GUARDRAILS_VERSION = "food-safety-v2"
 SAFETY_DISCLAIMER = (
     "Esta análise é informativa. A ausência de conflitos identificados não garante "
     "segurança alimentar nem ausência de contaminação cruzada."
@@ -48,7 +48,7 @@ def apply_deterministic_guardrails(
     verified_ai_safety_conflicts: list[Conflict] = []
     unsupported_safety_conflict = False
     for conflict in result.conflicts:
-        if conflict.category not in {"allergy", "restriction", "preference"}:
+        if conflict.category not in {"allergy", "restriction", "preference", "health_condition"}:
             unsupported_safety_conflict = True
         elif conflict.category in {"allergy", "restriction"}:
             if _provider_conflict_is_verified(conflict, context):
@@ -57,13 +57,21 @@ def apply_deterministic_guardrails(
                 unsupported_safety_conflict = True
 
     verified_safety_conflicts = [match.conflict for match in verified_matches]
+    evidence_sources = _evidence_sources(context)
+    verified_health_conditions = _verified_health_condition_conflicts(
+        result,
+        context,
+        ingredient_sources,
+        declared_sources,
+        evidence_sources[1],
+    )
     verified_preferences = _verified_preference_conflicts(result, context, ingredient_sources)
     conflicts = _deduplicate_conflicts([
         *verified_ai_safety_conflicts,
         *verified_safety_conflicts,
+        *verified_health_conditions,
         *verified_preferences,
     ])
-    evidence_sources = _evidence_sources(context)
     evidence = list(dict.fromkeys(
         item for item in result.evidence
         if item and _evidence_is_grounded(item, evidence_sources)
@@ -212,7 +220,7 @@ def _evidence_sources(context: AnalysisContext) -> tuple[list[str], list[str]]:
     goal = context.profile.get("goal")
     if goal is not None:
         text_sources.append(str(goal))
-    for key in ("allergies", "restrictions", "preferences"):
+    for key in ("allergies", "restrictions", "preferences", "health_conditions"):
         items = context.profile.get(key, [])
         if isinstance(items, list):
             text_sources.extend(item for item in items if isinstance(item, str) and item)
@@ -224,6 +232,8 @@ def _evidence_sources(context: AnalysisContext) -> tuple[list[str], list[str]]:
             continue
         text = str(value)
         nutrition_tokens.append(text)
+        if "." in text:
+            nutrition_tokens.append(text.replace(".", ","))
         if isinstance(value, float) and value.is_integer():
             nutrition_tokens.append(str(int(value)))
 
@@ -369,6 +379,42 @@ def _provider_conflict_is_verified(
         _text_present_in_source(conflict.source_excerpt, text)
         for _, text in candidate_sources
     )
+
+
+def _verified_health_condition_conflicts(
+    result: AnalysisResult,
+    context: AnalysisContext,
+    ingredient_sources: list[tuple[str, str]],
+    declared_sources: list[tuple[str, str]],
+    nutrition_tokens: list[str],
+) -> list[Conflict]:
+    """Valida conflitos de health_condition emitidos pela IA sem alterar sua decisão."""
+    health_conditions = context.profile.get("health_conditions", [])
+    if not isinstance(health_conditions, list):
+        return []
+
+    candidate_sources = [*ingredient_sources, *declared_sources]
+    verified: list[Conflict] = []
+    for conflict in result.conflicts:
+        if conflict.category != "health_condition" or not conflict.source_excerpt.strip():
+            continue
+        if not any(
+            isinstance(item, str)
+            and normalize_text(item) == normalize_text(conflict.profile_item)
+            for item in health_conditions
+        ):
+            continue
+        grounded_in_text = any(
+            _text_present_in_source(conflict.source_excerpt, source_text)
+            for _, source_text in candidate_sources
+        )
+        grounded_in_nutrition = _evidence_is_grounded(
+            conflict.source_excerpt, ([], nutrition_tokens)
+        )
+        if not (grounded_in_text or grounded_in_nutrition):
+            continue
+        verified.append(conflict)
+    return verified
 
 
 def _verified_preference_conflicts(
