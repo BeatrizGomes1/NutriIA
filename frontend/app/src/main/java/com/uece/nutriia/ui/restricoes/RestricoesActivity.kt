@@ -24,7 +24,7 @@ import com.uece.nutriia.ui.common.mostrarErro
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-/** "Ingredientes que evito": sincroniza avoided_ingredients, declared_allergies e food_preferences via PUT /profiles/{id}. */
+/** "Ingredientes que evito": sincroniza avoided_ingredients, declared_allergies, food_preferences e health_conditions via PUT /profiles/{id}. */
 class RestricoesActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityRestricoesBinding
@@ -46,6 +46,7 @@ class RestricoesActivity : AppCompatActivity() {
         configurarSanfona(binding.headerIntolerancias, binding.grupoIntolerancias, binding.iconSetaIntolerancias)
         configurarSanfona(binding.headerAditivos, binding.grupoAditivos, binding.iconSetaAditivos)
         configurarSanfona(binding.headerEstimulantesDoces, binding.grupoEstimulantesDoces, binding.iconSetaEstimulantesDoces)
+        configurarSanfona(binding.headerCondicoes, binding.grupoCondicoes, binding.iconSetaCondicoes)
 
         binding.edtBuscar.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -102,7 +103,7 @@ class RestricoesActivity : AppCompatActivity() {
                         }
                     }
                     selecionados = unificarSemDuplicatas(
-                        resultado.dados.alergias + vindosDePreferencias,
+                        resultado.dados.alergias + vindosDePreferencias + resultado.dados.condicoes.orEmpty(),
                         resultado.dados.ingredientesEvitados
                     )
                     binding.conteudoRestricoes.visibility = View.VISIBLE
@@ -146,14 +147,16 @@ class RestricoesActivity : AppCompatActivity() {
         expandirSeBuscando(busca, binding.grupoIntolerancias, binding.iconSetaIntolerancias)
         expandirSeBuscando(busca, binding.grupoAditivos, binding.iconSetaAditivos)
         expandirSeBuscando(busca, binding.grupoEstimulantesDoces, binding.iconSetaEstimulantesDoces)
+        expandirSeBuscando(busca, binding.grupoCondicoes, binding.iconSetaCondicoes)
 
         preencherGrupo(binding.grupoAlergias, ALERGIAS_COMUNS, busca)
         preencherGrupo(binding.grupoIntolerancias, INTOLERANCIAS, busca)
         preencherGrupo(binding.grupoAditivos, ADITIVOS, busca)
         preencherGrupo(binding.grupoEstimulantesDoces, ESTIMULANTES_E_DOCES, busca)
+        preencherGrupo(binding.grupoCondicoes, CONDICOES_SAUDE, busca)
 
         binding.grupoSugestoes.removeAllViews()
-        val todasSugestoes = ALERGIAS_COMUNS + INTOLERANCIAS + ADITIVOS + ESTIMULANTES_E_DOCES
+        val todasSugestoes = ALERGIAS_COMUNS + INTOLERANCIAS + ADITIVOS + ESTIMULANTES_E_DOCES + CONDICOES_SAUDE
         val jaExiste = (todasSugestoes + selecionados).any { it.equals(busca, ignoreCase = true) }
         if (busca.isNotEmpty() && !jaExiste) {
             val termoFormatado = formatarTermo(busca)
@@ -200,7 +203,7 @@ class RestricoesActivity : AppCompatActivity() {
     private fun ehAlergiaClinica(termo: String): Boolean =
         ALERGIAS_CLINICAS_RECONHECIDAS.any { it.equals(termo, ignoreCase = true) }
 
-    // Atualiza a tela na hora e sincroniza alergias, preferências e ingredientes evitados no backend.
+    // Atualiza a tela na hora e sincroniza alergias, preferências, condições e ingredientes evitados no backend.
     private fun salvar(novaLista: List<String>) {
         val atual = perfil ?: return
         val anterior = selecionados
@@ -217,6 +220,23 @@ class RestricoesActivity : AppCompatActivity() {
             }
             novaLista.forEach { item ->
                 if (ehAlergiaClinica(item) && none { it.equals(item, ignoreCase = true) }) {
+                    add(formatarTermo(item))
+                }
+            }
+        }
+
+        val novasCondicoes = buildList<String> {
+            atual.condicoes.orEmpty().forEach { condicao ->
+                if (novaLista.any { it.equals(condicao, ignoreCase = true) } &&
+                    none { it.equals(condicao, ignoreCase = true) }
+                ) {
+                    add(formatarTermo(condicao))
+                }
+            }
+            novaLista.forEach { item ->
+                if (CONDICOES_SAUDE.any { it.equals(item, ignoreCase = true) } &&
+                    none { it.equals(item, ignoreCase = true) }
+                ) {
                     add(formatarTermo(item))
                 }
             }
@@ -242,7 +262,8 @@ class RestricoesActivity : AppCompatActivity() {
                 atual.paraRequest().copy(
                     alergias = novasAlergias,
                     ingredientesEvitados = novaLista,
-                    preferencias = novasPreferencias
+                    preferencias = novasPreferencias,
+                    condicoes = novasCondicoes
                 )
             )
             when (resultado) {
@@ -274,6 +295,10 @@ class RestricoesActivity : AppCompatActivity() {
 
         val ALERGIAS_CLINICAS_RECONHECIDAS = listOf(
             "Amendoim", "Castanha", "Ovos", "Peixe", "Leite", "Soja", "Crustáceos", "Glúten"
+        )
+
+        val CONDICOES_SAUDE = listOf(
+            "Diabetes", "Hipertensão", "Colesterol alto", "Doença renal", "Doença celíaca"
         )
     }
 }

@@ -25,6 +25,7 @@ import com.uece.nutriia.ui.common.exigirSessao
 import com.uece.nutriia.ui.common.irParaLogin
 import com.uece.nutriia.ui.common.mostrarErro
 import com.uece.nutriia.ui.restricoes.RestricoesActivity
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 class PerfilActivity : AppCompatActivity() {
@@ -92,10 +93,23 @@ class PerfilActivity : AppCompatActivity() {
         val objetivo = getString(
             if (perfil.objective == Objetivo.GANHO_DE_MASSA) R.string.goal_muscle_gain else R.string.goal_weight_loss
         )
-        val unicos = (perfil.alergias + perfil.ingredientesEvitados)
+        val localePtBr = Locale.forLanguageTag("pt-BR")
+        val vindosDePreferencias = perfil.preferencias.mapNotNull { pref ->
+            when (pref.trim().lowercase(localePtBr)) {
+                "sem açúcar" -> "Açúcar"
+                "sem lactose" -> "Lactose"
+                else -> null
+            }
+        }
+        val unicos = (
+                perfil.alergias +
+                        vindosDePreferencias +
+                        perfil.condicoes.orEmpty() +
+                        perfil.ingredientesEvitados
+                )
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-            .distinctBy { it.lowercase() }
+            .distinctBy { it.lowercase(localePtBr) }
         val total = unicos.size
         binding.txtResumo.text = resources.getQuantityString(R.plurals.profile_summary, total, objetivo, total)
         binding.opcaoIngredientes.descricao.text =
