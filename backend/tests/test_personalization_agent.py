@@ -42,7 +42,7 @@ def test_preserves_authorized_input_and_simulated_findings(profile, product, fin
         product=Product(id="produto-interno", name="Texto fora do escopo", **product),
         profile={**profile, "id": "perfil-interno", "name": "Nome Privado",
                  "email": "privado@example.test", "age_range": "idade privada",
-                 "health_conditions": ["campo futuro fora do contrato"]},
+                 "campo_privado_extra": ["campo futuro fora do contrato"]},
     )
     before = context.model_dump(mode="json")
     conflicts = []
@@ -74,7 +74,7 @@ def test_preserves_authorized_input_and_simulated_findings(profile, product, fin
         "product": {key: before["product"][key] for key in
                     ("ingredients", "ingredients_text", "food_safety", "nutrition")},
         "profile": {key: profile.get(key) for key in
-                    ("goal", "allergies", "restrictions", "preferences")},
+                    ("goal", "allergies", "restrictions", "preferences", "health_conditions")},
     }
     assert json.loads(prompt.split("\n", 1)[1]) == source
     assert report.raw_data == {"personalization": source}

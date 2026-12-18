@@ -68,6 +68,7 @@ class NutritionService:
                 "allergies": profile.allergies,
                 "restrictions": profile.restrictions,
                 "preferences": profile.preferences,
+                "health_conditions": profile.health_conditions,
             },
             blocking_reasons=blocking_reasons,
         )

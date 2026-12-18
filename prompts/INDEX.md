@@ -23,3 +23,4 @@
 | [v0019](v0019-default-gemini-agent-tree/) | Integração da equipe no fluxo padrão Gemini | Implementado; testes offline validados |
 | [v0020](v0020-semantic-prompt-refinement/) | Refinamento semântico dos cinco prompts | Validado offline; avaliação com Gemini pendente |
 | [v0021](v0021-cosine-recommendation-and-ratings/) | Recomendação híbrida por cosseno, categorias e avaliações | Implementado; migração Prisma pendente |
+| [v0022](v0022-health-conditions-integration/) | Integração de condições de saúde no backend | Implementado; 240 testes offline validados; migração Prisma pendente |

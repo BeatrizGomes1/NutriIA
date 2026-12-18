@@ -22,6 +22,7 @@ class ProfilePayload(BaseModel):
     declared_allergies: list[str] = Field(default_factory=list)
     avoided_ingredients: list[str] = Field(default_factory=list)
     food_preferences: list[str] = Field(default_factory=list)
+    health_conditions: list[str] = Field(default_factory=list)
     onboarding_completed: bool = False
 
     @field_validator("email")
@@ -42,6 +43,7 @@ class ProfilePayload(BaseModel):
         "declared_allergies",
         "avoided_ingredients",
         "food_preferences",
+        "health_conditions",
     )
     @classmethod
     def validate_terms(cls, values: list[str]) -> list[str]:
@@ -59,6 +61,7 @@ class ProfilePayload(BaseModel):
             allergies=self.declared_allergies,
             restrictions=self.avoided_ingredients,
             preferences=self.food_preferences,
+            health_conditions=self.health_conditions,
             onboarding_completed=self.onboarding_completed,
         )
 
@@ -130,6 +133,7 @@ class ProfileResponse(BaseModel):
     declared_allergies: list[str]
     avoided_ingredients: list[str]
     food_preferences: list[str]
+    health_conditions: list[str] = Field(default_factory=list)
     onboarding_completed: bool
 
     @classmethod
@@ -143,6 +147,7 @@ class ProfileResponse(BaseModel):
             declared_allergies=profile.allergies,
             avoided_ingredients=profile.restrictions,
             food_preferences=profile.preferences,
+            health_conditions=profile.health_conditions,
             onboarding_completed=profile.onboarding_completed,
         )
 

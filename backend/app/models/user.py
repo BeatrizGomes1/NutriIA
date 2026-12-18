@@ -21,6 +21,7 @@ class UserProfile(BaseModel):
     allergies: list[str] = Field(default_factory=list)
     restrictions: list[str] = Field(default_factory=list)
     preferences: list[str] = Field(default_factory=list)
+    health_conditions: list[str] = Field(default_factory=list)
 
     def declared_items(self) -> list[tuple[str, str]]:
         return [
@@ -34,5 +35,9 @@ class UserProfile(BaseModel):
         ] + [
             ("preference", item)
             for item in self.preferences
+            if item and item.strip()
+        ] + [
+            ("health_condition", item)
+            for item in self.health_conditions
             if item and item.strip()
         ]

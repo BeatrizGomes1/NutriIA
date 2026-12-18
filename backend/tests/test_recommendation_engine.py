@@ -246,3 +246,134 @@ def test_extract_product_tags_prioritizes_profile_matches_and_limits_to_three():
     tags = extract_product_tags(product, profile, max_tags=3)
     assert len(tags) == 3
     assert set(tags) == {"Sem lactose", "Sem açúcar", "Baixo sódio"}
+
+
+def test_health_conditions_hard_filter_excludes_incompatible_products():
+    wheat_bread = _product(
+        pid="p-wheat",
+        name="Pão Tradicional",
+        category="paes_e_massas",
+        ingredients_text="farinha de trigo, água, fermento",
+    )
+    gf_rice_cake = _product(
+        pid="p-gf",
+        name="Biscoito de Arroz",
+        category="snacks",
+        ingredients_text="arroz integral, sal",
+        food_safety={"ingredients_status": "complete", "allergen_statement": "NÃO CONTÉM GLÚTEN."},
+    )
+    sugary_snack = _product(
+        pid="p-sugar",
+        name="Bolo Doce",
+        ingredients_text="farinha de arroz, açúcar",
+        nutrition={
+            "basis": "per_100g",
+            "calories_kcal": 290.0,
+            "sugars_g": 22.0,
+            "carbohydrates_g": 50.0,
+            "protein_g": 4.0,
+            "fiber_g": 1.0,
+            "sodium_mg": 80.0,
+        },
+    )
+    salty_snack = _product(
+        pid="p-salty",
+        name="Salgadinho",
+        ingredients_text="farinha de milho, sal",
+        nutrition={
+            "basis": "per_100g",
+            "calories_kcal": 400.0,
+            "sugars_g": 1.0,
+            "carbohydrates_g": 60.0,
+            "protein_g": 6.0,
+            "fiber_g": 2.0,
+            "sodium_mg": 850.0,
+        },
+    )
+    trans_fat_snack = _product(
+        pid="p-trans",
+        name="Biscoito Industrializado",
+        ingredients_text="farinha de arroz, gordura vegetal hidrogenada",
+    )
+    phosphate_drink = _product(
+        pid="p-phosph",
+        name="Refrigerante Zero",
+        category="bebidas",
+        ingredients_text="água gaseificada, ácido fosfórico, aroma",
+        nutrition={
+            "basis": "per_100ml",
+            "calories_kcal": 0.0,
+            "sugars_g": 0.0,
+            "carbohydrates_g": 0.0,
+            "protein_g": 0.0,
+            "fiber_g": 0.0,
+            "sodium_mg": 15.0,
+        },
+    )
+
+    assert not is_product_eligible_for_profile(
+        wheat_bread, UserProfile(health_conditions=["Doença celíaca"])
+    )
+    assert is_product_eligible_for_profile(
+        gf_rice_cake, UserProfile(health_conditions=["Doença celíaca"])
+    )
+    assert not is_product_eligible_for_profile(
+        sugary_snack, UserProfile(health_conditions=["Diabetes"])
+    )
+    assert not is_product_eligible_for_profile(
+        salty_snack, UserProfile(health_conditions=["Hipertensão"])
+    )
+    assert not is_product_eligible_for_profile(
+        trans_fat_snack, UserProfile(health_conditions=["Colesterol alto"])
+    )
+    assert not is_product_eligible_for_profile(
+        phosphate_drink, UserProfile(health_conditions=["Doença renal"])
+    )
+    assert not is_product_eligible_for_profile(
+        salty_snack, UserProfile(health_conditions=["Doença renal"])
+    )
+
+
+def test_health_conditions_shape_user_vector_ranking_tags_and_reasons():
+    low_sodium_high_fiber = _product(
+        pid="p-ideal",
+        name="Aveia com Chia",
+        ingredients_text="aveia, chia, água",
+        food_safety={"ingredients_status": "complete", "allergen_statement": "NÃO CONTÉM GLÚTEN."},
+        nutrition={
+            "basis": "per_100g",
+            "calories_kcal": 110.0,
+            "sugars_g": 0.0,
+            "carbohydrates_g": 12.0,
+            "protein_g": 6.0,
+            "fiber_g": 8.0,
+            "sodium_mg": 25.0,
+        },
+    )
+    moderate_sodium_low_fiber = _product(
+        pid="p-moderate",
+        name="Biscoito Simples",
+        ingredients_text="farinha de arroz, óleo de girassol, sal",
+        nutrition={
+            "basis": "per_100g",
+            "calories_kcal": 360.0,
+            "sugars_g": 4.0,
+            "carbohydrates_g": 55.0,
+            "protein_g": 18.0,
+            "fiber_g": 0.5,
+            "sodium_mg": 500.0,
+        },
+    )
+
+    profile = UserProfile(
+        goal=DietaryGoal.MUSCLE_GAIN,
+        health_conditions=["Diabetes", "Hipertensão", "Doença renal"],
+    )
+    ranked = rank_recommendations(profile, [moderate_sodium_low_fiber, low_sodium_high_fiber])
+
+    assert [item.product.id for item in ranked] == ["p-ideal", "p-moderate"]
+    assert "Baixo sódio" in ranked[0].tags
+    assert "Sem açúcar" in ranked[0].tags
+    assert any("diabetes" in r.lower() for r in ranked[0].match_reasons)
+    assert any("hipertensão" in r.lower() for r in ranked[0].match_reasons)
+    assert any("doença renal" in r.lower() for r in ranked[0].match_reasons)

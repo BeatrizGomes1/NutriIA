@@ -9,6 +9,16 @@ from dataclasses import dataclass, field
 
 from app.models.nutrition import NutritionBasis, Product
 from app.models.user import DietaryGoal, UserProfile
+from app.utils.health_conditions import (
+    HIGH_CHOLESTEROL_INGREDIENT_TERMS,
+    KIDNEY_ADDITIVE_TERMS,
+    HealthConditionSlug,
+    extract_known_conditions,
+    find_matching_ingredient_term,
+    high_sodium_threshold,
+    high_sugar_threshold,
+    strip_negated_gluten_phrases,
+)
 from app.utils.helpers import contains_term, normalize_text
 from app.utils.ingredient_aliases import find_ingredient_alias
 
@@ -249,6 +259,56 @@ def _product_has_safety_conflict(product: Product, profile: UserProfile) -> bool
     return False
 
 
+def _product_has_health_condition_conflict(product: Product, profile: UserProfile) -> bool:
+    """Hard Filter determinístico de recomendações para condições de saúde declaradas."""
+    conditions = extract_known_conditions(profile.health_conditions)
+    if not conditions:
+        return False
+
+    ingredient_text = product.ingredient_text()
+    allergen_statement = product.food_safety.allergen_statement or ""
+    cross_contact_statement = product.food_safety.cross_contact_statement or ""
+    per_100 = normalize_nutrition_per_100(product)
+
+    if HealthConditionSlug.CELIAC_DISEASE in conditions:
+        for text in (
+            strip_negated_gluten_phrases(ingredient_text),
+            strip_negated_gluten_phrases(allergen_statement),
+            cross_contact_statement,
+        ):
+            if text.strip() and find_ingredient_alias("glúten", text) is not None:
+                return True
+
+    if HealthConditionSlug.DIABETES in conditions:
+        sugars = per_100["sugars_g"]
+        if sugars is not None and sugars >= high_sugar_threshold(product.nutrition):
+            return True
+        sugar_match = find_ingredient_alias("açúcar", ingredient_text)
+        if sugar_match is not None and sugar_match.relation != "related":
+            return True
+
+    if HealthConditionSlug.HYPERTENSION in conditions:
+        sodium = per_100["sodium_mg"]
+        if sodium is not None and sodium >= high_sodium_threshold(product.nutrition):
+            return True
+
+    if HealthConditionSlug.KIDNEY_DISEASE in conditions:
+        sodium = per_100["sodium_mg"]
+        if sodium is not None and sodium >= high_sodium_threshold(product.nutrition):
+            return True
+        if find_matching_ingredient_term(ingredient_text, KIDNEY_ADDITIVE_TERMS) is not None:
+            return True
+
+    if HealthConditionSlug.HIGH_CHOLESTEROL in conditions:
+        if (
+            find_matching_ingredient_term(ingredient_text, HIGH_CHOLESTEROL_INGREDIENT_TERMS)
+            is not None
+        ):
+            return True
+
+    return False
+
+
 def is_product_eligible_for_profile(
     product: Product,
     profile: UserProfile,
@@ -275,6 +335,8 @@ def is_product_eligible_for_profile(
     if product.id and excluded_product_ids and product.id in excluded_product_ids:
         return False
     if _product_has_safety_conflict(product, profile):
+        return False
+    if _product_has_health_condition_conflict(product, profile):
         return False
     return True
 
@@ -426,7 +488,12 @@ def build_user_vector(profile: UserProfile) -> list[float]:
 
     declared_signals = [
         normalize_text(item)
-        for item in (*profile.preferences, *profile.restrictions, *profile.allergies)
+        for item in (
+            *profile.preferences,
+            *profile.restrictions,
+            *profile.allergies,
+            *profile.health_conditions,
+        )
         if item and item.strip()
     ]
     for signal in declared_signals:
@@ -447,6 +514,26 @@ def build_user_vector(profile: UserProfile) -> list[float]:
             weights["plant_based"] = 1.0
         if any(token in signal for token in ("low carb", "pouco carboidrato", "carboidrato")):
             weights["moderate_carbs"] = 1.0
+
+    known_conditions = extract_known_conditions(profile.health_conditions)
+    if HealthConditionSlug.DIABETES in known_conditions:
+        weights["sugar_free"] = 1.0
+        weights["low_sugar"] = 1.0
+        weights["moderate_carbs"] = 1.0
+        weights["high_fiber"] = max(weights["high_fiber"], 0.90)
+    if HealthConditionSlug.HYPERTENSION in known_conditions:
+        weights["low_sodium"] = 1.0
+        weights["clean_ingredients"] = max(weights["clean_ingredients"], 0.80)
+    if HealthConditionSlug.HIGH_CHOLESTEROL in known_conditions:
+        weights["high_fiber"] = 1.0
+        weights["clean_ingredients"] = max(weights["clean_ingredients"], 0.85)
+        weights["low_calorie"] = max(weights["low_calorie"], 0.80)
+    if HealthConditionSlug.KIDNEY_DISEASE in known_conditions:
+        weights["low_sodium"] = 1.0
+        weights["clean_ingredients"] = max(weights["clean_ingredients"], 0.85)
+        weights["high_protein"] = min(weights["high_protein"], 0.35)
+    if HealthConditionSlug.CELIAC_DISEASE in known_conditions:
+        weights["gluten_free"] = 1.0
 
     return [weights[name] for name in FEATURE_NAMES]
 
@@ -473,8 +560,16 @@ def extract_product_tags(
     per_100 = normalize_nutrition_per_100(product)
     candidates: list[tuple[int, str]] = []
     profile_text = normalize_text(
-        " ".join((*profile.preferences, *profile.restrictions, *profile.allergies))
+        " ".join(
+            (
+                *profile.preferences,
+                *profile.restrictions,
+                *profile.allergies,
+                *profile.health_conditions,
+            )
+        )
     )
+    known_conditions = extract_known_conditions(profile.health_conditions)
     goal = normalize_text(str(profile.goal or ""))
 
     if _is_lactose_free(product):
@@ -482,26 +577,64 @@ def extract_product_tags(
         candidates.append((priority, "Sem lactose"))
 
     if _is_sugar_free(product, per_100):
-        priority = 10 if "acucar" in profile_text or goal == "weight_loss" else 5
+        priority = (
+            10
+            if (
+                HealthConditionSlug.DIABETES in known_conditions
+                or "acucar" in profile_text
+                or goal == "weight_loss"
+            )
+            else 5
+        )
         candidates.append((priority, "Sem açúcar"))
     elif per_100["sugars_g"] is not None and per_100["sugars_g"] <= 5.0:
-        priority = 8 if "acucar" in profile_text or goal == "weight_loss" else 4
+        priority = (
+            9
+            if HealthConditionSlug.DIABETES in known_conditions
+            else (8 if "acucar" in profile_text or goal == "weight_loss" else 4)
+        )
         candidates.append((priority, "Pouco açúcar"))
 
     if per_100["sodium_mg"] is not None and per_100["sodium_mg"] <= 120.0:
-        priority = 9 if any(t in profile_text for t in ("sodio", "sal")) else 3
+        priority = (
+            10
+            if (
+                HealthConditionSlug.HYPERTENSION in known_conditions
+                or HealthConditionSlug.KIDNEY_DISEASE in known_conditions
+            )
+            else (9 if any(t in profile_text for t in ("sodio", "sal")) else 3)
+        )
         candidates.append((priority, "Baixo sódio"))
 
     if _is_gluten_free(product):
-        priority = 10 if any(t in profile_text for t in ("gluten", "trigo")) else 3
+        priority = (
+            10
+            if (
+                HealthConditionSlug.CELIAC_DISEASE in known_conditions
+                or any(t in profile_text for t in ("gluten", "trigo"))
+            )
+            else 3
+        )
         candidates.append((priority, "Sem glúten"))
 
     if per_100["protein_g"] is not None and per_100["protein_g"] >= 10.0:
-        priority = 10 if goal == "muscle_gain" or "protein" in profile_text else 4
+        priority = (
+            2
+            if HealthConditionSlug.KIDNEY_DISEASE in known_conditions
+            else (10 if goal == "muscle_gain" or "protein" in profile_text else 4)
+        )
         candidates.append((priority, "Alto teor proteico"))
 
     if per_100["fiber_g"] is not None and per_100["fiber_g"] >= 5.0:
-        priority = 8 if goal == "weight_loss" or "fibra" in profile_text else 3
+        priority = (
+            10
+            if HealthConditionSlug.HIGH_CHOLESTEROL in known_conditions
+            else (
+                9
+                if HealthConditionSlug.DIABETES in known_conditions
+                else (8 if goal == "weight_loss" or "fibra" in profile_text else 3)
+            )
+        )
         candidates.append((priority, "Rico em fibras"))
 
     candidates.sort(key=lambda item: -item[0])
@@ -517,11 +650,44 @@ def _build_match_reasons(
     reasons: list[str] = []
     goal = normalize_text(str(profile.goal or ""))
     per_100 = normalize_nutrition_per_100(product)
+    known_conditions = extract_known_conditions(profile.health_conditions)
 
     if goal == "muscle_gain" and per_100["protein_g"] is not None and per_100["protein_g"] >= 8.0:
         reasons.append("Bom aporte proteico alinhado ao objetivo de ganho de massa.")
     elif goal == "weight_loss" and per_100["calories_kcal"] is not None and per_100["calories_kcal"] <= 180.0:
         reasons.append("Baixa densidade calórica compatível com o objetivo de perda de peso.")
+
+    if HealthConditionSlug.DIABETES in known_conditions and (
+        _is_sugar_free(product, per_100)
+        or (per_100["sugars_g"] is not None and per_100["sugars_g"] <= 5.0)
+    ):
+        reasons.append(
+            "Baixo teor de açúcares e sem açúcar adicionado declarado, alinhado ao cuidado para diabetes."
+        )
+    if (
+        HealthConditionSlug.HYPERTENSION in known_conditions
+        and per_100["sodium_mg"] is not None
+        and per_100["sodium_mg"] <= 120.0
+    ):
+        reasons.append("Baixo teor de sódio, alinhado ao cuidado declarado para hipertensão.")
+    if HealthConditionSlug.CELIAC_DISEASE in known_conditions and _is_gluten_free(product):
+        reasons.append("Livre de glúten na composição declarada, alinhado à doença celíaca.")
+    if (
+        HealthConditionSlug.HIGH_CHOLESTEROL in known_conditions
+        and per_100["fiber_g"] is not None
+        and per_100["fiber_g"] >= 5.0
+    ):
+        reasons.append(
+            "Bom teor de fibras e sem gorduras hidrogenadas declaradas, alinhado ao cuidado com colesterol alto."
+        )
+    if (
+        HealthConditionSlug.KIDNEY_DISEASE in known_conditions
+        and per_100["sodium_mg"] is not None
+        and per_100["sodium_mg"] <= 120.0
+    ):
+        reasons.append(
+            "Baixo teor de sódio e sem aditivos fosfatados declarados, alinhado ao cuidado para doença renal."
+        )
 
     if tags:
         reasons.append(f"Atributos compatíveis com seu perfil: {', '.join(tags)}.")

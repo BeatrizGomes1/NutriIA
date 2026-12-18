@@ -41,6 +41,7 @@ def test_profile_adapter_uses_database_terms_and_domain_fields():
         declared_allergies=["amendoim"],
         avoided_ingredients=["açúcar"],
         food_preferences=["vegano"],
+        health_conditions=["Diabetes", "Hipertensão"],
         onboarding_completed=True,
     )
 
@@ -50,7 +51,9 @@ def test_profile_adapter_uses_database_terms_and_domain_fields():
     assert profile.allergies == ["amendoim"]
     assert profile.restrictions == ["açúcar"]
     assert profile.preferences == ["vegano"]
+    assert profile.health_conditions == ["Diabetes", "Hipertensão"]
     assert _profile_values(profile)["objective"] == UserObjective.WEIGHT_LOSS
+    assert _profile_values(profile)["health_conditions"] == ["Diabetes", "Hipertensão"]
 
 
 def test_profile_adapter_rejects_values_outside_database_enum():
@@ -117,3 +120,36 @@ def test_analysis_cache_key_is_scoped_by_user_profile_and_model():
         user_id, product, profile.model_copy(update={"preferences": ["vegano"]}),
         provider="mock", model="m1", prompt_version="v0008"
     )
+    assert base != build_analysis_cache_key(
+        user_id, product, profile.model_copy(update={"health_conditions": ["Diabetes"]}),
+        provider="mock", model="m1", prompt_version="v0008"
+    )
+
+
+def test_analysis_to_domain_preserves_health_condition_match_type():
+    now = datetime.now(timezone.utc)
+    row = SimpleNamespace(
+        id=uuid4(),
+        created_at=now,
+        verdict=AnalysisVerdict.ATTENTION,
+        summary="Atenção para hipertensão.",
+        reasons=["Sódio elevado."],
+        product=SimpleNamespace(name="Tempero"),
+        ingredient_matches=[
+            SimpleNamespace(
+                raw_name="sódio",
+                match_type=IngredientMatchType.HEALTH_CONDITION,
+                matched_profile_term="Hipertensão",
+                explanation="Sódio elevado para hipertensão.",
+                evidence_reference="820 mg de sódio",
+            )
+        ],
+    )
+
+    result = analysis_to_domain(row)
+
+    assert result.status == AnalysisStatus.ATTENTION
+    assert len(result.conflicts) == 1
+    assert result.conflicts[0].category == "health_condition"
+    assert result.conflicts[0].profile_item == "Hipertensão"
+    assert result.conflicts[0].source_excerpt == "820 mg de sódio"

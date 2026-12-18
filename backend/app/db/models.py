@@ -45,6 +45,7 @@ class IngredientMatchType(StrEnum):
     ALLERGEN = "allergen"
     AVOIDED_INGREDIENT = "avoided_ingredient"
     PREFERENCE = "preference"
+    HEALTH_CONDITION = "health_condition"
     HIDDEN_TERM = "hidden_term"
     NONE = "none"
 
@@ -67,6 +68,7 @@ class UserProfileRecord(Base):
     declared_allergies: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, nullable=False)
     avoided_ingredients: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, nullable=False)
     food_preferences: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, nullable=False)
+    health_conditions: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, nullable=False)
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
