@@ -165,7 +165,7 @@
     </plurals>
     <string name="how_analysis_works">Como a análise funciona</string>
     <string name="how_analysis_works_desc">Dados usados e transparência da IA</string>
-    <string name="how_analysis_works_text">Ao escanear um produto, o NutriIA consulta o código de barras no Open Food Facts e envia a lista de ingredientes e a tabela nutricional, junto com seu objetivo, alergias e restrições, para a análise por IA.\n\nA IA procura ingredientes que conflitem com o seu perfil, inclusive nomes alternativos, e só aceita conflitos que estejam escritos no rótulo.\n\nA análise é informativa e não substitui orientação profissional.</string>
+    <string name="how_analysis_works_text">Ao escanear um produto, o NutriIA consulta o código de barras no Open Food Facts e envia a lista de ingredientes e a tabela nutricional, junto com seu objetivo, alergias, restrições e condições de saúde, para a análise por IA.\n\nA IA procura ingredientes que conflitem com o seu perfil, inclusive nomes alternativos, e só aceita conflitos que estejam escritos no rótulo.\n\nA análise é informativa e não substitui orientação profissional.</string>
     <plurals name="profile_summary">
         <item quantity="one">%1$s · %2$d restrição</item>
         <item quantity="other">%1$s · %2$d restrições</item>
@@ -214,6 +214,7 @@
     <string name="rate_tap_to_rate">Toque para avaliar</string>
     <string name="rate_recommend_question">Você recomenda este produto?</string>
     <string name="rate_send">Enviar avaliação</string>
+    <string name="rate_sending">Enviando…</string>
     <string name="rate_not_now">Agora não</string>
     <string name="rate_choose_stars">Escolha uma nota de 1 a 5 estrelas</string>
     <string name="rate_thanks">Obrigado pela sua avaliação</string>

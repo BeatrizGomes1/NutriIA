@@ -133,7 +133,7 @@ class OnboardingActivity : AppCompatActivity() {
                     val faixa = FAIXAS_ETARIAS.indexOf(perfil.faixaEtaria)
                     binding.spFaixaEtaria.setSelection(if (faixa >= 0) faixa else 0)
                     selecionarObjetivo(perfil.objective)
-                    montarChips(perfil.alergias, perfil.preferencias)
+                    montarChips(perfil.alergias, perfil.preferencias, perfil.condicoes.orEmpty())
                     binding.progressCarregando.visibility = View.GONE
                     mostrarEtapa(1)
                 }
@@ -204,6 +204,7 @@ class OnboardingActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val alergias = binding.grupoAlergias.textosMarcados()
             val preferencias = binding.grupoPreferencias.textosMarcados()
+            val condicoes = binding.grupoCondicoes.textosMarcados()
 
             val resultado = if (modoEdicao) {
                 val base = perfilOriginal?.paraRequest() ?: return@launch
@@ -246,6 +247,7 @@ class OnboardingActivity : AppCompatActivity() {
                         alergias = alergias,
                         ingredientesEvitados = evitadosSincronizados,
                         preferencias = preferencias,
+                        condicoes = condicoes,
                         onboardingConcluido = true
                     )
                 )
@@ -269,6 +271,7 @@ class OnboardingActivity : AppCompatActivity() {
                         alergias = alergias,
                         ingredientesEvitados = evitadosIniciais,
                         preferencias = preferencias,
+                        condicoes = condicoes,
                         onboardingConcluido = true,
                         password = intent.getStringExtra(EXTRA_SENHA).orEmpty()
                     )

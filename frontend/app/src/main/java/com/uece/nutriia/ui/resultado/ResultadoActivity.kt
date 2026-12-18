@@ -60,10 +60,14 @@ class ResultadoActivity : AppCompatActivity() {
         mostrarTabelaNutricional()
         mostrarIngredientes(analise)
 
+        // Sem produto salvo (ex.: código não encontrado) não há o que avaliar.
+        val produtoId = analise.produto?.id?.takeIf { it.isNotBlank() }
+        binding.btnAvaliarAnalise.visibility = if (produtoId == null) View.GONE else View.VISIBLE
         binding.btnAvaliarAnalise.setOnClickListener {
+            if (produtoId == null) return@setOnClickListener
             val marca = analise.produto?.marca?.takeIf { it.isNotBlank() }
             AvaliacaoBottomSheet
-                .newInstance(analise.nome, marca)
+                .newInstance(produtoId, analise.nome, marca)
                 .show(supportFragmentManager, "avaliacao")
         }
     }

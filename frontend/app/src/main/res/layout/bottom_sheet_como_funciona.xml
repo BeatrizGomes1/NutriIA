@@ -151,7 +151,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:lineSpacingExtra="2dp"
-                android:text="A IA identifica ingredientes que conflitam com seu objetivo e restrições, inclusive nomes alternativos, considerando apenas o que consta no rótulo."
+                android:text="A IA identifica ingredientes que conflitam com seu objetivo, restrições e condições de saúde, inclusive nomes alternativos, considerando apenas o que consta no rótulo."
                 android:textColor="@color/text_secondary"
                 android:textSize="13.5sp" />
         </LinearLayout>

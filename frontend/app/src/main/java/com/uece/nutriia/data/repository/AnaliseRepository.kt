@@ -2,6 +2,8 @@ package com.uece.nutriia.data.repository
 
 import com.uece.nutriia.data.local.SessionManager
 import com.uece.nutriia.data.model.Analise
+import com.uece.nutriia.data.model.AvaliacaoProdutoRequest
+import com.uece.nutriia.data.model.AvaliacaoProdutoResponse
 import com.uece.nutriia.data.model.CapturaHistoricoResponse
 import com.uece.nutriia.data.model.CapturaResponse
 import com.uece.nutriia.data.model.EanCaptureRequest
@@ -62,6 +64,14 @@ class AnaliseRepository(private val api: NutriIaApi = RetrofitClient.api,
             resposta is ApiResult.Sucesso && resposta.dados.processamento == "pending") {
             ConciliadorCaptura.resolver(tentativaId) { chamarApi { api.resultadoTentativa(userId, tentativaId) } }
         } else resposta
+    }
+
+    /** Nota de 1 a 5 e, se respondido, se recomenda o produto. Reenviar substitui a anterior. */
+    suspend fun avaliarProduto(produtoId: String, nota: Int, recomenda: Boolean?): ApiResult<AvaliacaoProdutoResponse> {
+        val userId = userIdProvider() ?: return ApiResult.Erro("Sessão não encontrada.", 401)
+        return chamarApi(
+            mapOf(404 to "Não encontramos este produto para avaliar.")
+        ) { api.avaliarProduto(userId, produtoId, AvaliacaoProdutoRequest(nota, recomenda)) }
     }
 
     suspend fun historico(limite: Int = 50): ApiResult<List<Analise>> {

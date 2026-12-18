@@ -32,17 +32,18 @@ data class ProdutoRecomendadoDto(
     val disclaimer: String? = null
 )
 
+/** "recommends" é opcional no pop-up; o Gson omite o campo quando é nulo. */
 data class AvaliacaoProdutoRequest(
     val rating: Int,
-    val recommends: Boolean
+    val recommends: Boolean? = null
 )
 
 data class AvaliacaoProdutoResponse(
     @SerializedName("product_id") val productId: String,
     @SerializedName("user_id") val userId: String,
     val rating: Int,
-    val recommends: Boolean,
+    val recommends: Boolean?,
     @SerializedName("average_rating") val averageRating: Double,
-    @SerializedName("recommendation_percentage") val recommendationPercentage: Double,
+    @SerializedName("recommendation_percentage") val recommendationPercentage: Double?,
     @SerializedName("evaluations_count") val evaluationsCount: Int
 )

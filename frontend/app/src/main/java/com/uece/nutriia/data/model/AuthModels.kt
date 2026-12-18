@@ -22,6 +22,7 @@ data class PerfilRequest(
     @SerializedName("declared_allergies") val alergias: List<String> = emptyList(),
     @SerializedName("avoided_ingredients") val ingredientesEvitados: List<String> = emptyList(),
     @SerializedName("food_preferences") val preferencias: List<String> = emptyList(),
+    @SerializedName("health_conditions") val condicoes: List<String> = emptyList(),
     @SerializedName("onboarding_completed") val onboardingConcluido: Boolean = true,
     // Só é enviado no cadastro; o Gson omite campos nulos.
     val password: String? = null
@@ -36,6 +37,8 @@ data class PerfilResponse(
     @SerializedName("declared_allergies") val alergias: List<String>,
     @SerializedName("avoided_ingredients") val ingredientesEvitados: List<String>,
     @SerializedName("food_preferences") val preferencias: List<String>,
+    // Nulo se o backend ainda não tiver o campo.
+    @SerializedName("health_conditions") val condicoes: List<String>?,
     @SerializedName("onboarding_completed") val onboardingConcluido: Boolean
 ) {
     fun paraRequest(): PerfilRequest = PerfilRequest(
@@ -46,6 +49,7 @@ data class PerfilResponse(
         alergias = alergias,
         ingredientesEvitados = ingredientesEvitados,
         preferencias = preferencias,
+        condicoes = condicoes.orEmpty(),
         onboardingConcluido = onboardingConcluido
     )
 }

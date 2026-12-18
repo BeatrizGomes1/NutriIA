@@ -6,9 +6,15 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.uece.nutriia.R
+import com.uece.nutriia.data.remote.ApiResult
+import com.uece.nutriia.data.repository.AnaliseRepository
 import com.uece.nutriia.databinding.BottomSheetAvaliacaoBinding
+import com.uece.nutriia.ui.common.irParaLogin
+import kotlinx.coroutines.launch
 
 class AvaliacaoBottomSheet : BottomSheetDialogFragment() {
 
@@ -16,6 +22,7 @@ class AvaliacaoBottomSheet : BottomSheetDialogFragment() {
     private val binding get() = _binding!!
 
     private var nota = 0
+    private val repository = AnaliseRepository()
     private lateinit var estrelas: List<ImageView>
 
     override fun getTheme() = R.style.ThemeOverlay_NutriIA_BottomSheet
@@ -71,9 +78,31 @@ class AvaliacaoBottomSheet : BottomSheetDialogFragment() {
             else -> null
         }
 
-        // TODO (depois): enviar nota e recomenda para a rota do backend
-        Toast.makeText(requireContext(), R.string.rate_thanks, Toast.LENGTH_SHORT).show()
-        dismiss()
+        val produtoId = arguments?.getString(ARG_PRODUTO_ID) ?: return
+        enviando(true)
+        viewLifecycleOwner.lifecycleScope.launch {
+            when (val resultado = repository.avaliarProduto(produtoId, nota, recomenda)) {
+                is ApiResult.Sucesso -> {
+                    Toast.makeText(requireContext(), R.string.rate_thanks, Toast.LENGTH_SHORT).show()
+                    dismiss()
+                }
+                is ApiResult.Erro -> {
+                    enviando(false)
+                    Toast.makeText(requireContext(), resultado.mensagem, Toast.LENGTH_LONG).show()
+                    if (resultado.sessaoExpirada) {
+                        dismiss()
+                        (activity as? AppCompatActivity)?.irParaLogin()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun enviando(ativo: Boolean) {
+        binding.btnEnviar.isEnabled = !ativo
+        binding.btnAgoraNao.isEnabled = !ativo
+        binding.btnEnviar.setText(if (ativo) R.string.rate_sending else R.string.rate_send)
+        isCancelable = !ativo
     }
 
     override fun onDestroyView() {
@@ -84,9 +113,11 @@ class AvaliacaoBottomSheet : BottomSheetDialogFragment() {
     companion object {
         private const val ARG_PRODUTO = "produto"
         private const val ARG_MARCA = "marca"
+        private const val ARG_PRODUTO_ID = "produto_id"
 
-        fun newInstance(produto: String, marca: String?) = AvaliacaoBottomSheet().apply {
+        fun newInstance(produtoId: String, produto: String, marca: String?) = AvaliacaoBottomSheet().apply {
             arguments = Bundle().apply {
+                putString(ARG_PRODUTO_ID, produtoId)
                 putString(ARG_PRODUTO, produto)
                 putString(ARG_MARCA, marca)
             }

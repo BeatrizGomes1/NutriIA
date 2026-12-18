@@ -146,6 +146,10 @@ def mock_orchestrator_llm(
         if ingredients_text:
             evidence.append(ingredients_text)
 
+    status, summary, reasons = _apply_mock_health_conditions(
+        payload, status, summary, reasons, conflicts, evidence
+    )
+
     return json.dumps(
         {
             "status": status.value,
@@ -157,6 +161,57 @@ def mock_orchestrator_llm(
         },
         ensure_ascii=False,
     )
+
+
+def _apply_mock_health_conditions(
+    payload: dict[str, Any],
+    status: AnalysisStatus,
+    summary: str,
+    reasons: list[str],
+    conflicts: list[dict[str, str]],
+    evidence: list[str],
+) -> tuple[AnalysisStatus, str, list[str]]:
+    """Aplica no mock as mesmas regras de condições de saúde do MockAnalysisProvider.
+
+    Sem isso, com NUTRITION_PROVIDER=mock as condições declaradas eram ignoradas
+    e um produto com trigo saía "recomendado" para quem tem doença celíaca.
+    """
+    profile = payload.get("profile") or {}
+    if not _normalize_terms(profile.get("health_conditions")):
+        return status, summary, reasons
+
+    # Import local: analysis_provider não depende dos agentes, mas evita ciclo futuro.
+    from app.models.nutrition import AnalysisContext, Product
+    from app.services.analysis_provider import MockAnalysisProvider
+
+    try:
+        context = AnalysisContext(
+            product=Product.model_validate(payload.get("product") or {}),
+            profile=profile,
+        )
+    except ValueError:
+        return status, summary, reasons
+    health_conflicts, health_reasons, has_critical = (
+        MockAnalysisProvider._evaluate_health_conditions(context)
+    )
+
+    for conflict in health_conflicts:
+        conflicts.append(conflict.model_dump())
+        if conflict.source_excerpt and conflict.source_excerpt not in evidence:
+            evidence.append(conflict.source_excerpt)
+
+    if health_conflicts and status == AnalysisStatus.RECOMMENDED:
+        # A frase "nenhum conflito" deixa de ser verdadeira.
+        reasons = []
+    reasons = [*reasons, *(r for r in health_reasons if r not in reasons)]
+
+    if has_critical and status != AnalysisStatus.NOT_RECOMMENDED:
+        status = AnalysisStatus.NOT_RECOMMENDED
+        summary = "Produto não recomendado para uma condição de saúde declarada no perfil."
+    elif health_conflicts and status == AnalysisStatus.RECOMMENDED:
+        status = AnalysisStatus.ATTENTION
+        summary = "Produto requer atenção para uma condição de saúde declarada no perfil."
+    return status, summary, reasons
 
 
 def _invoke_llm(
