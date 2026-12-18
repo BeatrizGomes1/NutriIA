@@ -139,7 +139,7 @@
 
     <!-- Restrições -->
     <string name="restrictions_eyebrow">MINHAS RESTRIÇÕES</string>
-    <string name="restrictions_title">Ingredientes que evito</string>
+    <string name="restrictions_title">Restrições e saúde</string>
     <string name="restrictions_subtitle">Essas escolhas personalizam suas análises.</string>
     <string name="search_ingredient">Pesquisar ou adicionar restrição...</string>
     <string name="selected">Selecionados</string>
@@ -158,7 +158,7 @@
     <string name="my_profile">Meu perfil</string>
     <string name="personal_data">Dados pessoais</string>
     <string name="personal_data_desc">Nome, faixa etária e objetivos</string>
-    <string name="avoided_ingredients">Ingredientes que evito</string>
+    <string name="avoided_ingredients">Restrições e saúde</string>
     <plurals name="avoided_count">
         <item quantity="one">%1$d item cadastrado</item>
         <item quantity="other">%1$d itens cadastrados</item>
